@@ -1,0 +1,369 @@
+﻿using Config;
+using Config.ConfigCells.Character;
+using GameData;
+using GameData.Common;
+using GameData.DomainEvents;
+using GameData.Domains;
+using GameData.Domains.Character;
+using GameData.Domains.Combat;
+using GameData.Domains.Combat.Ai;
+using GameData.Domains.CombatSkill;
+using GameData.Domains.Item;
+using GameData.Domains.SpecialEffect.CombatSkill.XiangShu.Neigong.Boss;
+using GameData.Utilities;
+using HarmonyLib;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using TaiwuModTest_Backend.Logging;
+using TaiwuModTest_Backend.Utils;
+
+namespace TaiwuModTest_Backend.Patches
+{
+    [HarmonyPatch]
+    [HarmonyPriority(0)]
+    public class Combat_Patches
+    {
+        [HarmonyPatch(typeof(BossNeigongBase), "OnCharAboutToFall")]
+        [HarmonyPrefix]
+        public static bool PlayerBossPhase(BossNeigongBase __instance, DataContext context, CombatCharacter combatChar)
+        {
+            GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
+            bool result;
+            if (taiwu.GetId() == combatChar.GetId())
+            {
+                if (!(combatChar.GetBossPhase() > 0))
+                {
+                    DomainManager.Combat.Reset(context, combatChar);
+                    combatChar.ChangeBossPhaseEffectId = __instance.EffectId;
+                    DomainManager.Combat.ShowSpecialEffectTips(combatChar.GetId(), __instance.EffectId, 0);
+                    combatChar.SetXiangshuEffectId((short)__instance.EffectId, context);
+                    combatChar.SetMindMarkInfinityCount(0, context);
+                    combatChar.SetMindMarkInfinityProgress(0, context);
+                    combatChar.SetHazardValue(0, context);
+                    combatChar.GetCharacter().SetHealth(combatChar.GetCharacter().GetLeftMaxHealth(false), context);
+                    combatChar.GetCharacter().SetDisorderOfQi(combatChar.GetOldDisorderOfQi(), context);
+                    combatChar.SetMixPoisonAffectedCount(combatChar.GetMixPoisonAffectedCount().Clear(), context);
+                    combatChar.SetBossPhase((sbyte)(combatChar.GetBossPhase() + 1), context);
+                    Events.RaiseChangeBossPhase(context);
+
+                    Helpers.Call(__instance, "ActivePhase2Effect", context);
+                    result = false;
+                }
+                else
+                {
+                    result = false;
+                }
+            }
+            else
+            {
+                result = true;
+            }
+            return result;
+        }
+
+        [HarmonyPatch(typeof(CombatCharacter), "Init")]
+        [HarmonyPrefix]
+        public static void InitCombatCharacter(CombatCharacter __instance, CombatDomain combatDomain, int characterId, DataContext context)
+        {
+            BossPlugin.UpdatePlayerChar();
+            BossPlugin.MergeModData();
+            if (characterId != BossPlugin.TaiwuID) return;
+            GameData.Domains.Character.Character _character = DomainManager.Character.GetElement_Objects(characterId);
+
+            if (BossPlugin.IsBossEnabled())
+            {
+
+                AppendTemplateId2BossID(_character.GetTemplateId());
+                BossItem bossConfig = Boss.Instance[BossPlugin.BossID];
+                CharacterItem charConfig = Config.Character.Instance[bossConfig.CharacterIdList[bossConfig.CharacterIdList.Length - 1]];
+                if (IsBoss(__instance, characterId))
+                {
+                    InitializeBoss(characterId, context);
+                }
+            }
+            else
+            {
+                RefreshCharId2BossId();
+                if (BossPlugin.CustomWeapon)
+                {
+                    Helpers.RefreshModWeapons(_character, context);
+                }
+
+            }
+        }
+
+        //also handles boss skills!
+        [HarmonyPatch(typeof(CombatCharacter), "EnableEnterCombatSkillEffect")]
+        [HarmonyPrefix]
+        public static void SetupTaiwu(CombatCharacter __instance, DataContext context, IEnumerable<short> skillListInCombat)
+        {
+            GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
+            if (taiwu == null || __instance.GetId() != taiwu.GetId()) return;
+            if (!Helpers.HasCustomFeature()) return;
+            // Check if the trigger skill (724), modified energizing practice neigong
+            foreach (short id in skillListInCombat)
+            {
+                if (Config.CombatSkill.Instance[id] == null) continue;
+                if (Config.CombatSkill.Instance[id].EquipType != 0) return;
+            }
+            var featureIds = taiwu.GetFeatureIds();
+            if (BossPlugin.RemoveNegFeatures)
+            {
+                // Remove invalid features (Level < 0)
+                foreach (var featureId in featureIds.ToList())
+                {
+                    var feature = CharacterFeature.Instance[featureId];
+                    if (feature.Level < 0)
+                    {
+                        DomainManager.Character.GmCmd_RemoveFeature(context, taiwu.GetId(), featureId);
+                    }
+                }
+            }
+
+            // =========================
+            // Teach mod skills
+            // =========================
+
+            Helpers.LearnSkillList(__instance, context, BossPlugin.NewSkillList);
+            List<short> attackSkills = new List<short>();
+            foreach (short skill in BossPlugin.NewSkillList)
+            {
+                CombatSkillItem SkillConfig = Config.CombatSkill.Instance[skill];
+                if (SkillConfig.EquipType == 1)
+                {
+                    attackSkills.Add(skill);
+                }
+
+            }
+            if (BossPlugin.LearnBossSkills)
+            {
+                SetBossSkills(__instance, context);
+            }
+
+            LearnSectSkills(__instance, context);
+
+            if (IsBoss(__instance, __instance.GetId()) && BossPlugin.IsBossEnabled())
+            {
+                ReplaceBossSkills(__instance, __instance.GetId(), context);
+            }
+
+            //redistribute so that the elements are in harmony
+            if (BossPlugin.SetHarmony)
+            {
+                taiwu.SetBaseNeiliProportionOfFiveElements(new NeiliProportionOfFiveElements(20, 20, 20, 20, 20), context);
+            }
+
+            if (BossPlugin.MaxExp)
+            {
+                taiwu.ChangeExp(context, 999999999);
+            }
+            if (!DomainManager.Character.GetNameRelatedData(BossPlugin.TaiwuID).GetDisplayName(false).givenName.Contains("Demon"))
+            {
+                int customSurnameId = DomainManager.World.RegisterCustomText(context, "");
+                int customGivenNameId = DomainManager.World.RegisterCustomText(context, "The Heavenly Demon, <color=#FF2000>Noir</color>");
+                FullName fullName = new FullName(customGivenNameId, -1, -1);
+                taiwu.SetFullName(fullName, context);
+            }
+            foreach (Config.LifeSkillItem item in LifeSkill.Instance)
+            {
+                short lifeskill = item.TemplateId;
+                if (taiwu.FindLearnedLifeSkillIndex(lifeskill) < 0)
+                {
+                    DomainManager.Character.LearnLifeSkill(context, taiwu.GetId(), lifeskill, 31);
+                }
+            }
+
+            taiwu.SetActualAge(18, context);
+            taiwu.SetCurrAge(18, context);
+            
+
+        }
+
+        public static bool IsBoss(short id)
+        {
+            if (CombatDomain.CharId2BossId.ContainsKey(id)) return true;
+            return false;
+        }
+
+        public static bool IsBoss(CombatCharacter combatCharacter, int characterId)
+        {
+            short templateId = DomainManager.Character.GetElement_Objects(characterId).GetTemplateId();
+            if (CombatDomain.CharId2BossId.ContainsKey(templateId)) return true;
+            return false;
+        }
+
+        public static void InitializeBoss(int characterId, DataContext context)
+        {
+
+            GameData.Domains.Character.Character _character = DomainManager.Character.GetElement_Objects(characterId);
+            short templateId = _character.GetTemplateId();
+            BossItem bossConfig = Boss.Instance[BossPlugin.BossID];
+            CharacterItem charConfig = Config.Character.Instance[bossConfig.CharacterIdList[bossConfig.CharacterIdList.Length - 1]];
+            InitializeBossWeapons(_character, context, charConfig);
+        }
+        public static void ReplaceBossSkills(CombatCharacter combatCharacter, int characterId, DataContext context)
+        {
+
+            GameData.Domains.Character.Character _character = DomainManager.Character.GetElement_Objects(characterId);
+            BossItem bossConfig = Boss.Instance[BossPlugin.BossID];
+            CharacterItem charConfig = Config.Character.Instance[bossConfig.CharacterIdList[bossConfig.CharacterIdList.Length - 1]];
+            List<short> attackSkills = bossConfig.PhaseAttackSkills[0].ToList();
+            attackSkills.AddRange(bossConfig.PhaseAttackSkills[1].ToList());
+            List<short> neigongSkills = new List<short>();
+            List<short> agileSkills = new List<short>();
+            List<short> defenseSkills = new List<short>();
+            foreach (PresetCombatSkill skill in charConfig.PresetCombatSkills)
+            {
+                short skillId = skill.SkillTemplateId;
+                CombatSkillItem skillConfig = Config.CombatSkill.Instance[skillId];
+                switch (skillConfig.EquipType)
+                {
+                    case 0: neigongSkills.Add(skillId); break;
+                    case 2: agileSkills.Add(skillId); break;
+                    case 3: defenseSkills.Add(skillId); break;
+                    default: break;
+                }
+            }
+            FileLogger.Info($"[ReplaceBossSkills] attempting to set boss skills...");
+            FileLogger.Info($"Setting Attack Skills...");
+            Helpers.ReplaceAttackSkillList(combatCharacter, context, attackSkills);
+            FileLogger.Info($"Successfully Set Attack Skills!");
+            FileLogger.Info($"Setting Movement Skills...");
+            Helpers.ReplaceAgileSkillList(combatCharacter, context, agileSkills);
+            FileLogger.Info($"Successfully Set Movement Skills!");
+            FileLogger.Info($"Setting Defense Skills...");
+            Helpers.ReplaceDefenseSkillList(combatCharacter, context, defenseSkills);
+            FileLogger.Info($"Successfully Set Defense Skills!");
+            FileLogger.Info($"Setting Neigong Skills...");
+            Helpers.AppendNeigongSkills(combatCharacter, context, neigongSkills);
+            FileLogger.Info($"Successfully Set Neigong Skills!");
+        }
+
+        public static void InitializeBossWeapons(GameData.Domains.Character.Character character, DataContext context, CharacterItem charConfig)
+        {
+            var equipment = character.GetEquipment();
+            var inventory = character.GetInventory();
+            sbyte[] weaponSlots = EquipmentSlot.EquipmentType2Slots[0];
+            List<short> weaponIds = new List<short>();
+            foreach (PresetEquipmentItem presetEquipment in charConfig.PresetEquipment)
+            {
+                if (presetEquipment.Type == 0)
+                {
+                    weaponIds.Add(presetEquipment.TemplateId);
+                }
+            }
+            int weaponCount = weaponIds.Count() > 3 ? 3 : weaponIds.Count();
+            if (weaponIds.Count > 0)
+            {
+                int id = weaponIds[0];
+
+                for (int i = 0; i < weaponSlots.Length; i++)
+                {
+                    if (equipment[(int)weaponSlots[i]].IsValid())
+                    {
+                        //remove currently equipped equipment
+                        ItemKey weapon = equipment[(int)weaponSlots[i]];
+                        character.ChangeEquipment(context, weaponSlots[i], -1, ItemKey.Invalid);
+                        character.RemoveInventoryItem(context, weapon, 1, true);
+                    }
+                }
+                for (int i = 0; i < weaponCount; i++)
+                {
+                    ItemKey weapon = DomainManager.Item.CreateWeapon(context, weaponIds[i], 1);
+                    character.AddInventoryItem(context, weapon, 1);
+                    character.ChangeEquipment(context, -1, weaponSlots[i], weapon);
+                }
+
+            }
+        }
+
+        public static void RefreshCharId2BossId()
+        {
+            //reset
+            CombatDomain.CharId2BossId.Clear();
+            sbyte bossId = 0;
+            while ((int)bossId < Boss.Instance.Count)
+            {
+                short[] charIdList = Boss.Instance[bossId].CharacterIdList;
+                foreach (short charId in charIdList)
+                {
+                    CombatDomain.CharId2BossId[charId] = bossId;
+                }
+                bossId += 1;
+            }
+        }
+
+        public static void AppendTemplateId2BossID(short templateId)
+        {
+            //reset
+            CombatDomain.CharId2BossId.Clear();
+            sbyte bossId = 0;
+            while ((int)bossId < Boss.Instance.Count)
+            {
+                short[] charIdList = Boss.Instance[bossId].CharacterIdList;
+                foreach (short charId in charIdList)
+                {
+                    CombatDomain.CharId2BossId[charId] = bossId;
+                }
+                bossId += 1;
+            }
+            CombatDomain.CharId2BossId[templateId] = (sbyte)BossPlugin.BossID;
+        }
+
+        public static void AppendCharId2BossId()
+        {
+            sbyte bossId = 0;
+            while ((int)bossId < Boss.Instance.Count)
+            {
+                short[] charIdList = Boss.Instance[bossId].CharacterIdList;
+                foreach (short charId in charIdList)
+                {
+                    CombatDomain.CharId2BossId[charId] = bossId;
+                }
+                bossId += 1;
+            }
+        }
+
+        public static void LearnSectSkills(CombatCharacter character, DataContext context)
+        {
+            if (BossPlugin.SectRef == 0) return;
+            GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
+            if (taiwu == null) return;
+            if (character.GetId() != BossPlugin.TaiwuID) return;
+            List<short> sectSkills = new List<short>();
+            foreach (CombatSkillItem skill in Config.CombatSkill.Instance)
+            {
+                if (skill.SectId == BossPlugin.SectRef)
+                {
+                    sectSkills.Add(skill.TemplateId);
+                }
+            }
+            Helpers.LearnSkillList(character, context, sectSkills);
+        }
+
+        public static void SetBossSkills(CombatCharacter character, DataContext context)
+        {
+            GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
+            if (taiwu == null) return;
+            if (character.GetId() != BossPlugin.TaiwuID) return;
+            List<short> bossSkills = new List<short>();
+            for (int i = 0; i < Boss.Instance.Count; i++)
+            {
+                BossItem bossConfig = Boss.Instance[i];
+                foreach (short skill in bossConfig.PlayerCastSkills)
+                {
+                    if (bossConfig.PhaseAttackSkills[1].Contains(skill))
+                    {
+                        bossSkills.Add(skill);
+                    }
+
+                }
+            }
+            Helpers.LearnSkillList(character, context, bossSkills);
+        }
+
+    }
+}
