@@ -3,6 +3,7 @@ using GameData.Domains;
 using GameData.Domains.Combat;
 using GameData.Domains.CombatSkill;
 using HarmonyLib;
+using Redzen.Random;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,6 +17,36 @@ namespace TaiwuModTest_Backend.Patches
     [HarmonyPriority(0)]
     public class SkillUse_Patches
     {
+        [HarmonyPatch(typeof(CombatSkill), "CalcRequirementsPower")]
+        [HarmonyPostfix]
+        public static void ProficiencyMultiplier(CombatSkill __instance, ref short __result)
+        {
+            CombatSkillKey skillKey = Helpers.GetPrivateField<CombatSkillKey>(__instance, "_id");
+            if (skillKey.CharId != BossPlugin.TaiwuID) return;
+            __result = __instance.GetMaxPower();
+        }
+
+
+        /*
+        [HarmonyPatch(typeof(CombatDomain), "CalcProficiencyDeltaTarget")]
+        [HarmonyPostfix]
+        public static void ProficiencyMultiplier(CombatSkillKey key, ref int __result)
+        {
+            if (key.CharId != BossPlugin.TaiwuID) return;
+            int delta = __result;
+            int currProf = DomainManager.Extra.TryGetElement_CombatSkillProficiencies(key, out int value) ? value : -1;
+            if (currProf >= 0 && currProf < 300)
+            {
+                delta = 300 - currProf;
+            }
+            else
+            {
+                delta *= 10;
+            }
+            __result = delta;
+        }
+        */
+
         [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetCombatSkillGridCost")]
         [HarmonyPostfix]
         public static void SkillGridCost(GameData.Domains.Character.Character __instance, ref sbyte __result)

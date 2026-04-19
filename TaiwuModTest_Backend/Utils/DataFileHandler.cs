@@ -217,7 +217,7 @@ namespace TaiwuModTest_Backend.Utils
                     // 🔄 Merge
                     ConfigHandler.MergeListsByTemplateId(list, newItems, itemType);
 
-                    Logging.FileLogger.Info($"[LoadAndMergeAll] Merged {fileName}");
+                   // Logging.FileLogger.Info($"[LoadAndMergeAll] Merged {fileName}");
                 }
             }
         }

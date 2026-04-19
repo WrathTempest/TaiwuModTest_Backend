@@ -18,6 +18,7 @@ namespace TaiwuModTest_Backend.Patches
     public class WeaponAnim_Patches
     {
         private static sbyte _currentTrick;
+        private static readonly List<sbyte> tricks = new List<sbyte>() { 3, 4, 5, 9, 10, 13, 14 };
 
         [HarmonyPatch(typeof(CombatCharacterStateAttack), "StartAttack")]
         [HarmonyPrefix]
@@ -25,7 +26,7 @@ namespace TaiwuModTest_Backend.Patches
         {
             if (BossPlugin.IsBossEnabled()) return;
             CombatCharacter CombatChar = Helpers.GetPrivateField<CombatCharacter>(__instance, "CombatChar");
-            if (CombatChar.GetId() != BossPlugin.TaiwuID) return;
+            if (CombatChar.GetId() != BossPlugin.TaiwuID && CombatChar.GetCharacter().GetTemplateId() != BossPlugin.Taiwu_Template) return;
             sbyte _trickType = Helpers.GetPrivateField<sbyte>(__instance, "_trickType");
             if (_trickType == 21)
             {
@@ -39,7 +40,7 @@ namespace TaiwuModTest_Backend.Patches
         public static bool AttackPrepareAniPatch(CombatDomain __instance, CombatCharacter attacker, DataContext context, ref ValueTuple<string, string, string> __result, bool kill)
         {
             if (BossPlugin.IsBossEnabled()) return true;
-            if (attacker.GetId() != BossPlugin.TaiwuID) return true;
+            if (attacker.GetId() != BossPlugin.TaiwuID && attacker.GetCharacter().GetTemplateId() != BossPlugin.Taiwu_Template) return true;
             if (!kill) return true;
             GameData.Domains.Item.Weapon weapon = DomainManager.Item.GetElement_Weapons(__instance.GetUsingWeaponKey(attacker).Id);
             TrickTypeItem trickConfig = Config.TrickType.Instance[_currentTrick];
@@ -57,13 +58,13 @@ namespace TaiwuModTest_Backend.Patches
         public static void AttackPrepareAniPatch(CombatCharacter character, ref sbyte trickType)
         {
             if (BossPlugin.IsBossEnabled()) return;
-            if (character.GetId() == BossPlugin.TaiwuID)
+            if (character.GetId() == BossPlugin.TaiwuID || character.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
             {
-                List<sbyte> tricks = new List<sbyte>() { 3, 4, 5, 9, 10, 11, 12 };
+                
                 if (trickType == 21)
                 {
                     Random rng = new Random();
-                    int idx = rng.Next(0, tricks.Count());
+                    int idx = rng.Next(0, tricks.Count);
                     trickType = tricks[idx];
                     _currentTrick = trickType;
                 }
@@ -78,7 +79,7 @@ namespace TaiwuModTest_Backend.Patches
         public static void AttackPrepareAniPatch2(CombatCharacter character, ref sbyte trickType)
         {
             if (BossPlugin.IsBossEnabled()) return;
-            if (character.GetId() == BossPlugin.TaiwuID)
+            if (character.GetId() == BossPlugin.TaiwuID || character.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
             {
                 trickType = _currentTrick;
             }

@@ -1,12 +1,16 @@
-﻿using System;
-using System.Runtime.CompilerServices;
+﻿using Config;
+using GameData.Combat.Math;
 using GameData.Common;
 using GameData.DomainEvents;
 using GameData.Domains;
 using GameData.Domains.Combat;
 using GameData.Domains.CombatSkill;
+using GameData.Domains.SpecialEffect;
 using GameData.Domains.SpecialEffect.CombatSkill;
+using GameData.GameDataBridge;
 using GameData.Utilities;
+using System;
+using System.Runtime.CompilerServices;
 
 namespace TaiwuModTest_Backend.Passives
 {
@@ -27,6 +31,8 @@ namespace TaiwuModTest_Backend.Passives
         {
 
             this._registeredStateMachineUpdateEnd = false;
+            Events.RegisterHandler_PrepareSkillBegin(new Events.OnPrepareSkillBegin(this.OnPrepareSkillBegin));
+            Events.RegisterHandler_CombatCharChanged(new Events.OnCombatCharChanged(this.OnCombatCharChanged));
             Events.RegisterHandler_PrepareSkillEnd(new Events.OnPrepareSkillEnd(this.OnPrepareSkillEnd));
             Events.RegisterHandler_CastSkillEnd(new Events.OnCastSkillEnd(this.OnCastSkillEnd));
             Events.RegisterHandler_SkillEffectChange(new Events.OnSkillEffectChange(this.OnSkillEffectChange));
@@ -35,8 +41,15 @@ namespace TaiwuModTest_Backend.Passives
         // Token: 0x06000031 RID: 49 RVA: 0x00003668 File Offset: 0x00001868
         public override void OnDisable(DataContext context)
         {
+            bool isSrcSkillPerformed = this.IsSrcSkillPerformed;
+            if (isSrcSkillPerformed)
+            {
+                GameDataBridge.RemovePostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey);
+            }
             Events.UnRegisterHandler_PrepareSkillEnd(new Events.OnPrepareSkillEnd(this.OnPrepareSkillEnd));
             Events.UnRegisterHandler_CastSkillEnd(new Events.OnCastSkillEnd(this.OnCastSkillEnd));
+            Events.UnRegisterHandler_PrepareSkillBegin(new Events.OnPrepareSkillBegin(this.OnPrepareSkillBegin));
+            Events.UnRegisterHandler_CombatCharChanged(new Events.OnCombatCharChanged(this.OnCombatCharChanged));
             Events.UnRegisterHandler_SkillEffectChange(new Events.OnSkillEffectChange(this.OnSkillEffectChange));
             bool registeredStateMachineUpdateEnd = this._registeredStateMachineUpdateEnd;
             bool flag = registeredStateMachineUpdateEnd;
@@ -71,14 +84,15 @@ namespace TaiwuModTest_Backend.Passives
                 bool flag4 = flag3;
                 if (flag4)
                 {
-                    bool flag5 = !interrupted;
-                    bool flag6 = flag5;
-                    if (flag6)
+                    if (!interrupted)
                     {
                         this.IsSrcSkillPerformed = true;
                         this._frameCounter = 0;
                         this._registeredStateMachineUpdateEnd = true;
-                        DomainManager.Combat.AddSkillEffect(context, base.CombatChar, new SkillEffectKey(base.SkillTemplateId, this.IsDirect), base.MaxEffectCount, base.MaxEffectCount, true);
+                        base.AddMaxEffectCount(true);
+                        base.AppendAffectedAllEnemyData(context, 231, EDataModifyType.Custom, -1);
+                        this.UpdateEnemyUid(context, true);
+                        base.ShowSpecialEffectTips(0);
                         Events.RegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
                     }
                     else
@@ -96,6 +110,55 @@ namespace TaiwuModTest_Backend.Passives
                     }
                 }
             }
+        }
+
+        private void OnPrepareSkillBegin(DataContext context, int charId, bool isAlly, short skillId)
+        {
+            bool flag = isAlly == base.CombatChar.IsAlly || !this.IsSrcSkillPerformed || DomainManager.Combat.GetElement_CombatCharacterDict(charId).GetAutoCastingSkill();
+            if (!flag)
+            {
+                base.ReduceEffectCount(1);
+            }
+        }
+
+        private void OnCombatCharChanged(DataContext context, bool isAlly)
+        {
+            bool flag = !this.IsSrcSkillPerformed || isAlly == base.CombatChar.IsAlly;
+            if (!flag)
+            {
+                this.UpdateEnemyUid(context, false);
+            }
+        }
+
+        private void OnEnemyNeiliAllocationChanged(DataContext context, DataUid dataUid)
+        {
+            DomainManager.Combat.UpdateSkillCanUse(context, DomainManager.Combat.GetCombatCharacter(!base.CombatChar.IsAlly, false));
+        }
+
+        private void UpdateEnemyUid(DataContext context, bool init)
+        {
+            CombatCharacter currEnemy = DomainManager.Combat.GetCombatCharacter(!base.CombatChar.IsAlly, false);
+            bool flag = !init;
+            if (flag)
+            {
+                GameDataBridge.RemovePostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey);
+            }
+            this._enemyNeiliAllocationUid = new DataUid(8, 10, (ulong)((long)currEnemy.GetId()), 3U);
+            GameDataBridge.AddPostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnEnemyNeiliAllocationChanged));
+            DomainManager.Combat.UpdateSkillCanUse(context, currEnemy);
+        }
+
+        public override ValueTuple<sbyte, sbyte> GetModifiedValue(AffectedDataKey dataKey, ValueTuple<sbyte, sbyte> dataValue)
+        {
+            if (dataKey.FieldId == 231)
+            {
+                CombatSkillItem skillConfig = Config.CombatSkill.Instance[dataKey.CombatSkillId];
+                dataValue.Item1 = (sbyte)(skillConfig.EquipType - 1);
+                dataValue.Item2 += (sbyte)(this.CostNeiliAllocationPerGrade * (skillConfig.Grade + 1));
+                return dataValue;
+            }
+            return dataValue;
+            
         }
 
         // Token: 0x06000034 RID: 52 RVA: 0x00003838 File Offset: 0x00001A38
@@ -117,35 +180,39 @@ namespace TaiwuModTest_Backend.Passives
             if (flag2)
             {
                 this._frameCounter++;
-                bool flag3 = this._frameCounter < 300;
-                bool flag4 = !flag3;
-                if (flag4)
+                CombatCharacter combatCharacter = DomainManager.Combat.GetCombatCharacter(!base.CombatChar.IsAlly, false);
+                if (this._frameCounter >= AffectFrameCount)
                 {
-                    this._frameCounter = 0;
-                    CombatCharacter combatCharacter = DomainManager.Combat.GetCombatCharacter(!base.CombatChar.IsAlly, false);
+                    this._frameCounter = 0;            
                     for (int i = 0; i < (int)this.AcupointCount; i++)
                     {
                         DomainManager.Combat.AddAcupoint(context, combatCharacter, 2, this.SkillKey, -1, 1, true);
                     }
-                    DomainManager.Combat.ChangeBreathValue(context, combatCharacter, -3900);
-                    DomainManager.Combat.ChangeStanceValue(context, combatCharacter, -600, false);
-                    DomainManager.Combat.ChangeMobilityValue(context, combatCharacter, -200, true, base.CombatChar);
-                    bool flag5 = combatCharacter.GetAffectingMoveSkillId() >= 0;
-                    bool flag6 = flag5;
-                    if (flag6)
+                    base.AbsorbBreathValue(context, combatCharacter, 100);
+                    base.AbsorbStanceValue(context, combatCharacter, 100);
+                    
+                    if (combatCharacter.GetAffectingMoveSkillId() >= 0)
                     {
-                        DomainManager.Combat.ChangeMobilityValue(context, combatCharacter, (int)(-GlobalConfig.Instance.AgileSkillNonJumpDirectionCostMobilityPercent * 20 / 100), true, base.CombatChar);
+                        //DomainManager.Combat.ChangeMobilityValue(context, combatCharacter, (int)(-GlobalConfig.Instance.AgileSkillNonJumpDirectionCostMobilityPercent * 20 / 100), true, base.CombatChar);
                     }
-                    DomainManager.Combat.ShowSpecialEffectTips(this.CharacterId, base.EffectId, 0);
                     DomainManager.Combat.AddToCheckFallenSet(combatCharacter.GetId());
-                    DomainManager.Combat.ShowSpecialEffectTips(this.CharacterId, base.EffectId, 0);
+                    base.ShowSpecialEffectTips(1);
                     base.ReduceEffectCount(1);
+                }
+                if (_frameCounter % 10 == 0)
+                {
+                    base.ChangeMobilityValue(context, combatCharacter, -combatCharacter.GetMobilityValue());
+
                 }
             }
         }
 
+        private DataUid _enemyNeiliAllocationUid;
+
+        protected sbyte CostNeiliAllocationPerGrade = 4;
+
         // Token: 0x04000015 RID: 21
-        private const short AffectFrameCount = 300;
+        private const short AffectFrameCount = 420;
 
         // Token: 0x04000016 RID: 22
         private const sbyte AcupointLevel = 2;

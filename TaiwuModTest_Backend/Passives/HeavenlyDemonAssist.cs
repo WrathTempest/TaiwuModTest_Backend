@@ -1,13 +1,14 @@
-﻿using GameData.Common;
+﻿using GameData.Combat.Math;
+using GameData.Common;
 using GameData.DomainEvents;
 using GameData.Domains;
 using GameData.Domains.Character;
 using GameData.Domains.Combat;
 using GameData.Domains.CombatSkill;
+using GameData.Domains.Item;
 using GameData.Domains.SpecialEffect;
 using GameData.Domains.SpecialEffect.CombatSkill.Common.Assist;
 using GameData.GameDataBridge;
-using GameData.Combat.Math;
 using GameData.Utilities;
 using System;
 using System.Collections.Generic;
@@ -44,10 +45,11 @@ namespace TaiwuModTest_Backend.Passives
             this._addPower = 0;
             this._neiliAllocationTypeRandomPool = ObjectPool<List<byte>>.Instance.Get();
             this._affected = false;
-            this._defeatMarkUid = base.ParseCombatCharacterDataUid(54);
+            this._defeatMarkUid = base.ParseCombatCharacterDataUid(50);
             GameDataBridge.AddPostDataModificationHandler(this._defeatMarkUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnMarkChanged));
             Events.RegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.RegisterHandler_AttackSkillAttackHit(new Events.OnAttackSkillAttackHit(this.OnAttackSkillAttackHit));
+            Events.RegisterHandler_AttackSkillAttackEnd(new Events.OnAttackSkillAttackEnd(this.OnAttackSkillAttackEnd));
             base.CreateAffectedData(131, EDataModifyType.Custom, -1);
             base.CreateAffectedData(126, EDataModifyType.Custom, -1);
             base.CreateAffectedData(199, EDataModifyType.AddPercent, -1);
@@ -69,7 +71,35 @@ namespace TaiwuModTest_Backend.Passives
         {
             Events.UnRegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.UnRegisterHandler_AttackSkillAttackHit(new Events.OnAttackSkillAttackHit(this.OnAttackSkillAttackHit));
+            Events.UnRegisterHandler_AttackSkillAttackEnd(new Events.OnAttackSkillAttackEnd(this.OnAttackSkillAttackEnd));
             GameDataBridge.RemovePostDataModificationHandler(this._defeatMarkUid, base.DataHandlerKey);
+        }
+
+        private void OnAttackSkillAttackEnd(CombatContext context, sbyte hitType, bool hit, int index)
+        {
+            bool flag = index > 2 || hitType < 0;
+            if (!flag)
+            {
+                bool flag2 = base.CombatChar == context.Attacker && !hit;
+                if (flag2)
+                {
+                    //this.AddCombatState(context, true, hitType);
+                }
+                else
+                {
+                    bool flag3 = base.CombatChar == context.Defender && hit;
+                    if (flag3)
+                    {
+                        //this.AddCombatState(context, false, hitType);
+                    }
+                }
+            }
+        }
+
+        private void AddCombatState(DataContext context, bool addHit, sbyte hitType)
+        {
+            DomainManager.Combat.AddCombatState(context, base.CombatChar, 1, (short)((addHit ? 75 : 79) + hitType), (int)this.AddStatePowerUnit);
+            //base.ShowSpecialEffectTips(addHit, 2, 3);
         }
 
         private void OnAttackSkillAttackHit(DataContext context, CombatCharacter attacker, CombatCharacter defender, short skillId, int index, bool critical)
@@ -86,6 +116,18 @@ namespace TaiwuModTest_Backend.Passives
             if (!flag)
             {
                 ChangeNeiliAllocation(context);
+            }
+            if (pursueIndex != 0)
+            {
+                sbyte hitType = DomainManager.Combat.GetDamageCompareData().HitType[0];
+                if (base.CombatChar == attacker && !hit)
+                {
+                    //this.AddCombatState(context, true, hitType);
+                }
+                else if (base.CombatChar == defender && hit)
+                {
+                    //this.AddCombatState(context, false, hitType);
+                }
             }
         }
 
@@ -157,6 +199,55 @@ namespace TaiwuModTest_Backend.Passives
             }
         }
 
+        private void AddPoisons(DataContext context)
+        {
+            //FileLogger.Info($"In Add Poison Patch!");
+            int skillPower = (int)base.SkillInstance.GetPower();
+            //FileLogger.Info($"Current Skill Power: {skillPower}");
+            CombatCharacter enemyChar = DomainManager.Combat.GetCombatCharacter(!base.CombatChar.IsAlly, false);
+
+            List<sbyte> typeList = ObjectPool<List<sbyte>>.Instance.Get();
+            typeList.Clear();
+
+            for (sbyte type = 0; type < 6; type++)
+            {
+                typeList.Add(type);
+            }
+
+            while (typeList.Count > (int)this.PoisonTypeCount)
+            {
+                typeList.RemoveAt(context.Random.Next(typeList.Count));
+            }
+
+            for (int i = 0; i < typeList.Count; i++)
+            {
+                sbyte type2 = typeList[i];
+
+                int finalValue = BasePoisonValue * (skillPower / 100);
+                //FileLogger.Info($"Poison value: {finalValue}, type: {type2}");
+                DomainManager.Combat.AddPoison(
+                    context,
+                    base.CombatChar,
+                    enemyChar,
+                    type2,
+                    3,
+                    finalValue,
+                    base.SkillTemplateId,
+                    true,
+                    true,
+                    default(ItemKey),
+                    false,
+                    false,
+                    false
+                );
+            }
+
+            ObjectPool<List<sbyte>>.Instance.Return(typeList);
+
+            DomainManager.Combat.AddToCheckFallenSet(enemyChar.GetId());
+            //base.ShowSpecialEffectTips(0);
+        }
+
         private unsafe void ChangeNeiliAllocation(DataContext context)
         {
             if (this._affected)
@@ -169,40 +260,38 @@ namespace TaiwuModTest_Backend.Passives
 
             short* selfPtr = selfNeiliAllocation.Items;
             short* enemyPtr = enemyNeiliAllocation.Items;
+            for (byte type = 0; type < 4; type++)
             {
-                for (byte type = 0; type < 4; type++)
+                short enemyValue = enemyPtr[type];
+                short selfValue = selfPtr[type];
+
+                if (enemyValue > 0 &&
+                    selfValue < DomainManager.Combat.GetMaxNeiliAllocation(base.CombatChar, type))
                 {
-                    short enemyValue = enemyPtr[type];
-                    short selfValue = selfPtr[type];
-
-                    if (enemyValue > 0 &&
-                        selfValue < DomainManager.Combat.GetMaxNeiliAllocation(base.CombatChar, type))
-                    {
-                        this._neiliAllocationTypeRandomPool.Add(type);
-                    }
+                    this._neiliAllocationTypeRandomPool.Add(type);
                 }
-
-                if (this._neiliAllocationTypeRandomPool.Count <= 0)
-                    return;
-
-                byte affectType = this._neiliAllocationTypeRandomPool[
-                    context.Random.Next(0, this._neiliAllocationTypeRandomPool.Count)
-                ];
-
-                int changeValue = context.Random.Next(1,5);
-
-                changeValue = Math.Min(changeValue, enemyPtr[affectType]);
-
-                changeValue = Math.Min(
-                    changeValue,
-                    DomainManager.Combat.GetMaxNeiliAllocation(base.CombatChar, affectType) - selfPtr[affectType]
-                );
-
-                base.CurrEnemyChar.ChangeNeiliAllocation(context, affectType, -changeValue, true, true);
-                base.CombatChar.ChangeNeiliAllocation(context, affectType, changeValue, true, true);
-                base.CurrEnemyChar.SilenceNeiliAllocationAutoRecover(context, 120);
             }
 
+            if (this._neiliAllocationTypeRandomPool.Count <= 0)
+                return;
+
+            byte affectType = this._neiliAllocationTypeRandomPool[
+                context.Random.Next(0, this._neiliAllocationTypeRandomPool.Count)
+            ];
+            
+            int changeValue = context.Random.Next(2, Math.Max(base.CombatChar.GetCharacter().GetConsummateLevel()/2, 3));
+
+            changeValue = Math.Min(changeValue, enemyPtr[affectType]);
+
+            changeValue = Math.Min(
+                changeValue,
+                DomainManager.Combat.GetMaxNeiliAllocation(base.CombatChar, affectType) - selfPtr[affectType]
+            );
+
+            base.CurrEnemyChar.ChangeNeiliAllocation(context, affectType, -changeValue, true, true);
+            base.CombatChar.ChangeNeiliAllocation(context, affectType, changeValue, true, true);
+            base.CurrEnemyChar.SilenceNeiliAllocationAutoRecover(context, 240);
+            AddPoisons(context);
             //base.ShowSpecialEffectTips(0);
             this._affected = true;
 
@@ -210,7 +299,9 @@ namespace TaiwuModTest_Backend.Passives
                 new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd)
             );
         }
-
+        private sbyte AddStatePowerUnit = 25;
+        private sbyte PoisonTypeCount = 1;
+        private const int BasePoisonValue = 50;
         // Token: 0x04004EE0 RID: 20192
         private List<byte> _neiliAllocationTypeRandomPool;
 

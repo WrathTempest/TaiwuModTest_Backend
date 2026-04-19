@@ -28,11 +28,13 @@ namespace TaiwuModTest_Backend.Passives
             Events.RegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
             Events.RegisterHandler_AttackSkillAttackEnd(new Events.OnAttackSkillAttackEnd(this.OnSkillAttackEnd));
             Events.RegisterHandler_CastSkillEnd(new Events.OnCastSkillEnd(this.OnCastSkillEnd));
+            base.CombatChar.CanNormalAttackInPrepareSkill = true;
         }
 
         // Token: 0x06004EF5 RID: 20213 RVA: 0x00A46CCF File Offset: 0x00A44ECF
         public override void OnDisable(DataContext context)
         {
+            base.CombatChar.CanNormalAttackInPrepareSkill = false;
             Events.UnRegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
             Events.UnRegisterHandler_AttackSkillAttackEnd(new Events.OnAttackSkillAttackEnd(this.OnSkillAttackEnd));
             Events.UnRegisterHandler_CastSkillEnd(new Events.OnCastSkillEnd(this.OnCastSkillEnd));

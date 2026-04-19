@@ -1,4 +1,5 @@
-﻿using GameData.Common;
+﻿using GameData.Combat.Math;
+using GameData.Common;
 using GameData.DomainEvents;
 using GameData.Domains;
 using GameData.Domains.Character;
@@ -11,7 +12,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using GameData.Combat.Math;
+using static Unity.IO.LowLevel.Unsafe.AsyncReadManagerMetrics;
 
 namespace TaiwuModTest_Backend.Passives
 {
@@ -23,7 +24,7 @@ namespace TaiwuModTest_Backend.Passives
         }
 
         // Token: 0x06000037 RID: 55 RVA: 0x00003A1F File Offset: 0x00001C1F
-        public HeavenlyDemonNeigong(CombatSkillKey skillKey) : base(skillKey, 16107)
+        public HeavenlyDemonNeigong(CombatSkillKey skillKey) : base(skillKey, 69424)
         {
         }
 
@@ -42,16 +43,52 @@ namespace TaiwuModTest_Backend.Passives
             }
             Events.RegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.RegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
+
+            this._inAttackRange = DomainManager.Combat.InAttackRange(base.CombatChar);
+            base.AppendAffectedAllEnemyData(context, 8, EDataModifyType.TotalPercent, -1);
+            base.AppendAffectedAllEnemyData(context, 7, EDataModifyType.TotalPercent, -1);
+
+            base.AppendAffectedData(context, base.CharacterId, 89, EDataModifyType.Custom, -1);
+
+            base.AppendAffectedData(context, base.CharacterId, 76, EDataModifyType.Add, -1);
+            //inevitable hits
+            base.AppendAffectedData(context, base.CharacterId, 251, EDataModifyType.Custom, -1);
+        }
+        public override void OnEnable(DataContext context)
+        {
+            base.OnEnable(context);
+            Events.RegisterHandler_DistanceChanged(new Events.OnDistanceChanged(this.OnDistanceChanged));
         }
         public override void OnDisable(DataContext context)
         {
+            Events.UnRegisterHandler_DistanceChanged(new Events.OnDistanceChanged(this.OnDistanceChanged));
             base.OnDisable(context);
             Events.UnRegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.UnRegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
         }
+
+        private void OnDistanceChanged(DataContext context, CombatCharacter mover, short distance, bool isMove, bool isForced)
+        {
+            bool inAttackRange = DomainManager.Combat.InAttackRange(base.CombatChar);
+            bool flag = inAttackRange == this._inAttackRange;
+            if (!flag)
+            {
+                this._inAttackRange = inAttackRange;
+                base.InvalidateAllEnemyCache(context, 8);
+                base.InvalidateAllEnemyCache(context, 7);
+            }
+        }
         // Token: 0x06000039 RID: 57 RVA: 0x00003AE8 File Offset: 0x00001CE8
         public override bool GetModifiedValue(AffectedDataKey dataKey, bool dataValue)
         {
+            if (dataKey.CharId == base.CharacterId || dataKey.FieldId == 251)
+            {
+                if (!dataKey.IsNormalAttack)
+                {
+                    base.ShowSpecialEffectTips(4);
+                }
+                return true;
+            }
             return !DomainManager.Combat.InAttackRange(base.CombatChar);
         }
         private void OnStateMachineUpdateEnd(DataContext context, CombatCharacter combatChar)
@@ -70,6 +107,30 @@ namespace TaiwuModTest_Backend.Passives
                     }
                 }
             }
+        }
+
+        public override long GetModifiedValue(AffectedDataKey dataKey, long dataValue)
+        {
+            EDamageType damageType = (EDamageType)dataKey.CustomParam0;
+            bool flag = dataKey.CharId != base.CharacterId || dataKey.CombatSkillId < 0 || damageType != EDamageType.Direct || base.CombatChar.UsableTrickCount <= base.EnemyChar.UsableTrickCount;
+            long result;
+            if (flag)
+            {
+                result = dataValue;
+            }
+            else
+            {
+                bool flag2 = dataKey.FieldId == 89;
+                if (flag2)
+                {
+                    result = dataValue * DamageMultMoreStyles;
+                }
+                else
+                {
+                    result = dataValue;
+                }
+            }
+            return result;
         }
 
         //Normal attacks can interrupt
@@ -91,19 +152,62 @@ namespace TaiwuModTest_Backend.Passives
         // Token: 0x0600003A RID: 58 RVA: 0x00003B10 File Offset: 0x00001D10
         public override int GetModifyValue(AffectedDataKey dataKey, int currModifyValue)
         {
-            bool flag = dataKey.CharId != this.CharacterId;
-            bool flag2 = flag;
-            int result;
-            if (flag2)
+            if (dataKey.FieldId == 76)
             {
-                result = 0;
+               return (int)AddPursueOdds[dataKey.CustomParam0];
             }
-            else
+            
+            // 🔹 Range-based penalty (checked first)
+            if (this._inAttackRange)
             {
-                result = ((dataKey.FieldId == 69) ? AddDamage : ReduceDamage);
+                ushort fieldId = dataKey.FieldId;
+
+                if (fieldId == 7 || fieldId == 8)
+                {
+                    return -ReduceRecoveryOfBreathAndStancePercent;
+                }
             }
-            return result;
+
+            // 🔹 Character-specific modifiers
+            if (dataKey.CharId != base.CharacterId)
+            {
+                return 0;
+            }
+
+            if (dataKey.FieldId == 69 && base.CombatChar.PursueAttackCount > 0)
+            {
+                return AddNormalAttackPercent + AddDamage;
+            }
+
+            switch (dataKey.FieldId)
+            {
+                case 69:
+                    return AddDamage;
+
+                case 102:
+                    return ReduceDamage;
+
+                default:
+                    return 0;
+            }
         }
+
+        private static readonly sbyte[] AddPursueOdds = new sbyte[]
+        {
+            100,
+            80,
+            80,
+            60,
+            40
+        };
+
+        private const int AddNormalAttackPercent = 200;
+
+        private const int DamageMultMoreStyles = 3;
+
+        private const int ReduceRecoveryOfBreathAndStancePercent = -75;
+
+        private bool _inAttackRange;
 
         // Token: 0x0400001B RID: 27
         private const int AddDamage = 150;

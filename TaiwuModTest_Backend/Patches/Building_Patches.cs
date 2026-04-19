@@ -19,32 +19,10 @@ namespace TaiwuModTest_Backend.Patches
     [HarmonyPriority(0)]
     public class Building_Patches
     {
-        [HarmonyPatch(typeof(BuildingDomain), "CostBuildingCore")]
+        [HarmonyPatch(typeof(GameData.Domains.Building.SharedMethods), "HasBuildingCore")]
         [HarmonyPrefix]
-        public static void AddCoreItem(BuildingDomain __instance, DataContext context, BuildingBlockItem configData)
+        public static void AddCoreItem(BuildingBlockItem config)
         {
-            GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
-            if (configData.BuildingCoreItem == -1) return;
-            if (!BossPlugin.BuildingCore) return;
-            Inventory inventory = taiwu.GetInventory();
-            bool exist = false;
-            foreach (var kv in inventory.Items)
-            {
-                if (kv.Key.TemplateId == configData.BuildingCoreItem)
-                {
-                    exist = true;
-                    if (kv.Value < 20)
-                    {
-                        taiwu.AddInventoryItem(context, kv.Key, 20);
-                    }
-                    
-                }
-               
-            }
-            if (!exist)
-            {
-                taiwu.CreateInventoryItem(context, 12, configData.BuildingCoreItem, 20);
-            }
         }
 
     }

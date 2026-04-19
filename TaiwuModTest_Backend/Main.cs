@@ -40,6 +40,7 @@ namespace TaiwuModTest_Backend
         public static int InnerRatio = 50;
         public static bool MaxExp = false;
         public static bool BuildingCore = false;
+        public static int SkillLearnType = -1;
 
         public static List<CustomEffect> CustomEffectDict = new List<CustomEffect>();
 
@@ -62,6 +63,8 @@ namespace TaiwuModTest_Backend
             harmony.PatchAll(typeof(SpecialEffect_Patches));
             harmony.PatchAll(typeof(WeaponAnim_Patches));
             harmony.PatchAll(typeof(VisualAge_Patches));
+            harmony.PatchAll(typeof(SkillFunction_Patches));
+            harmony.PatchAll(typeof(Dragon_Patches));
             pluginDir = DomainManager.Mod.GetModDirectory(base.ModIdStr);
             FileLogger.Info($"Initialized Backend Mod!");
             MergeModData();
@@ -83,9 +86,14 @@ namespace TaiwuModTest_Backend
             DomainManager.Mod.GetSetting(base.ModIdStr, "CustomCharTemplate", ref CustomCharTemplate);
             DomainManager.Mod.GetSetting(base.ModIdStr, "MaxExp", ref MaxExp);
             DomainManager.Mod.GetSetting(base.ModIdStr, "BuildingCore", ref BuildingCore);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "SkillLearnType", ref SkillLearnType);
             if (BossID >= 14 || BossID == 10)
             {
                 BossID = -1;
+            }
+            if (SkillLearnType > 4)
+            {
+                SkillLearnType = -1;
             }
             InitializeModData();
             //DumpSectIds();
@@ -139,13 +147,10 @@ namespace TaiwuModTest_Backend
             {
                 typeof(HeavenlyDemonAttack),
                 typeof(ChaiRen),
-                typeof(XieWangWuZheng)
             }));
             CustomEffectDict.Add(new CustomEffect("HeavenlyDemonAttack2", new List<Type>
             {
-                typeof(SanSanHuaLing),
-                typeof(QiQiShengHui),
-                typeof(JiuJiuZaoMing)
+                typeof(HeavenlyDemonAttack2),
             }));
             CustomEffectDict.Add(new CustomEffect("HeavenlyDemonAttack3", new List<Type>
             {
@@ -174,18 +179,8 @@ namespace TaiwuModTest_Backend
             }));
             CustomEffectDict.Add(new CustomEffect("HeavenlyDemonNeigong", new List<Type>
             {
-                typeof(HeavenlyDemonNeigong),
-                //typeof(XuanYuJiuLao), //steal enemy qi on damage them
-                typeof(HuanMu),
-                typeof(BaiXie),
-                typeof(YaoXinShiXian),
-                typeof(DuoXinJiuBuZhong),
-                typeof(ZhongXiangSheng),
-                typeof(ShenNvHuanJian), //MoNyu second phase
-                typeof(QiHanLingQi), //reduce inhale/stance recovery in attack range
-                typeof(RongChenHuaYu),
-                typeof(FuJunYouYu),
-                typeof(QingGuoJueShi)
+                typeof(HeavenlyDemonNeigong), //reduce enemy recovery if in attack range, increase damage if you have more styles than opponent, increase follow up attack rate
+                //typeof(FuJunYouYu), //add to assist skill
             }));
 
         }

@@ -1,4 +1,5 @@
 ﻿using Config;
+using GameData.Common;
 using GameData.Domains;
 using GameData.Domains.Character;
 using GameData.Domains.Combat;
@@ -19,6 +20,30 @@ namespace TaiwuModTest_Backend.Patches
     public class CharacterFeature_Patches
     {
         public static int featureConfigCount;
+
+        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "get_CanAffectedByCombatDifficulty")]
+        [HarmonyPostfix]
+        public static void ModifyExtraNeili(GameData.Domains.Character.Character __instance, ref bool __result)
+        {
+            if (__instance.GetTemplateId() != BossPlugin.Taiwu_Template) return;
+            __result = false;
+        }
+
+        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetFame")]
+        [HarmonyPostfix]
+        public static void ModifyExtraNeili(GameData.Domains.Character.Character __instance, ref sbyte __result)
+        {
+            if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            __result = 100;
+        }
+
+        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "SetBaseNeiliAllocation")]
+        [HarmonyPostfix]
+        public static void ModifyExtraNeili(GameData.Domains.Character.Character __instance, NeiliAllocation baseNeiliAllocation, DataContext context)
+        {
+            if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            __instance.SetExtraNeiliAllocation(baseNeiliAllocation, context);
+        }
 
         [HarmonyPatch(typeof(GameData.Domains.Character.Character), "OfflineApplyProtagonistFeature")]
         [HarmonyPrefix]

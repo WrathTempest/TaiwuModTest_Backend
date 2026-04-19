@@ -22,6 +22,81 @@ namespace TaiwuModTest_Backend.Utils
 {
     internal class Helpers
     {
+        public static void AddBuildingCoreItems(GameData.Domains.Character.Character character, DataContext context, int value)
+        {
+            List<short> coreItems = new List<short>();
+            foreach (BuildingBlockItem building in BuildingBlock.Instance)
+            {
+                if (building.BuildingCoreItem != -1)
+                {
+                    coreItems.Add(building.BuildingCoreItem);
+                }
+            }
+            Inventory inventory = character.GetInventory();
+
+            foreach (short itemId in coreItems)
+            {
+                bool exist = false;
+
+                foreach (var kv in inventory.Items)
+                {
+                    if (kv.Key.TemplateId == itemId)
+                    {
+                        exist = true;
+
+                        if (kv.Value < value)
+                        {
+                            character.AddInventoryItem(context, kv.Key, value);
+                        }
+
+                        break;
+                    }
+                }
+
+                if (!exist)
+                {
+                    character.CreateInventoryItem(context, 12, itemId, value);
+                }
+            }
+        }
+
+        public static void RemoveAllEquippedWeapons(GameData.Domains.Character.Character character, DataContext context)
+        {
+            var equipment = character.GetEquipment();
+            sbyte[] weaponSlots = EquipmentSlot.EquipmentType2Slots[0];
+            ItemKey[] weaponKeys = new ItemKey[weaponSlots.Length];
+            for (int i = 0; i < weaponSlots.Length; i++)
+            {
+                if (equipment[(int)weaponSlots[i]].IsValid())
+                {
+                    //remove currently equipped equipment
+                    ItemKey weapon = equipment[(int)weaponSlots[i]];
+                    character.ChangeEquipment(context, weaponSlots[i], -1, ItemKey.Invalid);
+                    character.RemoveInventoryItem(context, weapon, 1, true);
+                }
+            }
+        }
+
+        public static void EquipDefaultWeapon(GameData.Domains.Character.Character character, DataContext context)
+        {
+            sbyte[] weaponSlots = EquipmentSlot.EquipmentType2Slots[0];
+            ItemKey weapon = DomainManager.Item.CreateWeapon(context, 1, 1);
+            character.AddInventoryItem(context, weapon, 1);
+            character.ChangeEquipment(context, -1, weaponSlots[0], weapon);
+        }
+
+        public static void RepairAllEquipment(GameData.Domains.Character.Character character, DataContext context)
+        {
+            var equipment = character.GetEquipment();
+            foreach (ItemKey key in equipment)
+            {
+                if (key.IsValid())
+                {
+                    EquipmentBase equip = DomainManager.Item.GetBaseEquipment(key);
+                    equip.SetCurrDurability(equip.GetMaxDurability(), context);
+                }
+            }
+        }
 
         public static void RefreshModWeapons(GameData.Domains.Character.Character character, DataContext context)
         {
@@ -31,7 +106,6 @@ namespace TaiwuModTest_Backend.Utils
             sbyte[] weaponSlots = EquipmentSlot.EquipmentType2Slots[0];
 
             weapons = ModConfigData.GetModConfigData<WeaponItem>("WeaponItem");
-
             int modWeaponCount = weapons.Count() > 3 ? 3 : weapons.Count();
             if (weapons.Count > 0)
             {

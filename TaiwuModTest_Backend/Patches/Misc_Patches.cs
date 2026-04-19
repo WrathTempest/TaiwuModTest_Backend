@@ -20,6 +20,15 @@ namespace TaiwuModTest_Backend.Patches
     [HarmonyPriority(0)]
     public class Misc_Patches
     {
+        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "HasVirginity")]
+        [HarmonyPostfix]
+        public static void VirginityPatch(GameData.Domains.Character.Character __instance, ref bool __result)
+        {
+            if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            __result = true;
+
+        }
+
         [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetInteractionGrade")]
         [HarmonyPostfix]
         public static void InteractionGrade(GameData.Domains.Character.Character __instance, ref sbyte __result)
