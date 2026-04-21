@@ -18,6 +18,7 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPostfix]
         public static void Beard1(ref bool __result)
         {
+            if (!BossPlugin.RemoveAgeMarkers) return;
             __result = false;
         }
 
@@ -25,6 +26,7 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPostfix]
         public static void Beard2(ref bool __result)
         {
+            if (!BossPlugin.RemoveAgeMarkers) return;
             __result = false;
         }
 
@@ -32,6 +34,7 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPostfix]
         public static void Wrinkle1(ref bool __result)
         {
+            if (!BossPlugin.RemoveAgeMarkers) return;
             __result = false;
         }
 
@@ -39,12 +42,14 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPostfix]
         public static void Wrinkle2(ref bool __result)
         {
+            if (!BossPlugin.RemoveAgeMarkers) return;
             __result = false;
         }
         [HarmonyPatch(typeof(Character), nameof(Character.IsAbleToGrowWrinkle3))]
         [HarmonyPostfix]
         public static void Wrinkle3(ref bool __result)
         {
+            if (!BossPlugin.RemoveAgeMarkers) return;
             __result = false;
         }
 

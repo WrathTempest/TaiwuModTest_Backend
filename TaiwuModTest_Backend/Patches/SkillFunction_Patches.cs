@@ -31,6 +31,7 @@ namespace TaiwuModTest_Backend.Patches
         {
          
             if (skillKey.CharId != BossPlugin.TaiwuID) return;
+            if (!Helpers.HasCustomFeature()) return;
             if (__instance.CharObj == null) return;
             Helpers.SetPrivateField<sbyte>(__instance, "RequireGender", __instance.CharObj.GetGender());
         }

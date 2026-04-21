@@ -25,6 +25,7 @@ namespace TaiwuModTest_Backend.Patches
         public static void VirginityPatch(GameData.Domains.Character.Character __instance, ref bool __result)
         {
             if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            if (!Helpers.HasCustomFeature()) return;
             __result = true;
 
         }
@@ -39,25 +40,12 @@ namespace TaiwuModTest_Backend.Patches
 
         }
 
-        [HarmonyPatch(typeof(ProfessionSkillHandle), "UnpackCrossArchiveProfession")]
-        [HarmonyPostfix]
-        public static void Immortality(DataContext context)
-        {
-            if (!Helpers.HasCustomFeature()) return;
-            GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
-            if (taiwu.GetCurrAge() > 16)
-            {
-                taiwu.SetCurrAge(16, context);
-            }
-
-        }
         [HarmonyPatch(typeof(GameData.Domains.CombatSkill.CombatSkill), "CalcCurrInnerRatio")]
         [HarmonyPostfix]
         public static void ModifyInnerRatio(GameData.Domains.CombatSkill.CombatSkill __instance, ref sbyte __result)
         {
             if (__instance.GetId().CharId != BossPlugin.TaiwuID) return;
             if (!BossPlugin.ModifyRatio) return;
-            if (!Helpers.HasCustomFeature()) return;
             __result = (sbyte)BossPlugin.InnerRatio;
 
         }
@@ -83,7 +71,6 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPostfix]
         public static void CharInventory(GameData.Domains.Character.Character __instance, ref int __result)
         {
-            if (!Helpers.HasCustomFeature(__instance)) return;
             if (!BossPlugin.NoWeight) return;
             __result = 0;
         }
@@ -95,7 +82,6 @@ namespace TaiwuModTest_Backend.Patches
             if (DomainManager.Taiwu.GetTaiwu == null) return;
             if (!BossPlugin.HealthBuff) return;
             if (charId != BossPlugin.TaiwuID) return;
-            if (!Helpers.HasCustomFeature()) return;
             for (int i = 0; __result.OuterDamageSteps.Length > i; i++)
             {
                 __result.OuterDamageSteps[i] = (int)(__result.OuterDamageSteps[i] * 1.5);

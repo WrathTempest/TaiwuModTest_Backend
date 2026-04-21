@@ -188,8 +188,8 @@ namespace TaiwuModTest_Backend.Passives
                     {
                         DomainManager.Combat.AddAcupoint(context, combatCharacter, 2, this.SkillKey, -1, 1, true);
                     }
-                    base.AbsorbBreathValue(context, combatCharacter, 100);
-                    base.AbsorbStanceValue(context, combatCharacter, 100);
+                    //base.AbsorbBreathValue(context, combatCharacter, 100);
+                    //base.AbsorbStanceValue(context, combatCharacter, 100);
                     
                     if (combatCharacter.GetAffectingMoveSkillId() >= 0)
                     {

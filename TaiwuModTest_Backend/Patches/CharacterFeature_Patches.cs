@@ -31,9 +31,10 @@ namespace TaiwuModTest_Backend.Patches
 
         [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetFame")]
         [HarmonyPostfix]
-        public static void ModifyExtraNeili(GameData.Domains.Character.Character __instance, ref sbyte __result)
+        public static void ModifyFame(GameData.Domains.Character.Character __instance, ref sbyte __result)
         {
             if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            if (!BossPlugin.MaxFame) return;
             __result = 100;
         }
 
@@ -42,6 +43,7 @@ namespace TaiwuModTest_Backend.Patches
         public static void ModifyExtraNeili(GameData.Domains.Character.Character __instance, NeiliAllocation baseNeiliAllocation, DataContext context)
         {
             if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            if (!BossPlugin.DoubleNeili) return;
             __instance.SetExtraNeiliAllocation(baseNeiliAllocation, context);
         }
 

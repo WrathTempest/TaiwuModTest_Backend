@@ -40,7 +40,16 @@ namespace TaiwuModTest_Backend
         public static int InnerRatio = 50;
         public static bool MaxExp = false;
         public static bool BuildingCore = false;
+        public static int BuildingCoreAmount = 0;
         public static int SkillLearnType = -1;
+        public static bool MaxFame = false;
+        public static bool DoubleNeili = false;
+        public static string CustomName = "";
+        public static bool LearnLifeSkills = false;
+        public static bool SetImmortal = false;
+        public static bool MaxJiao = false;
+        public static bool LegendaryBookMax = false;
+        public static bool RemoveAgeMarkers = false;
 
         public static List<CustomEffect> CustomEffectDict = new List<CustomEffect>();
 
@@ -65,6 +74,7 @@ namespace TaiwuModTest_Backend
             harmony.PatchAll(typeof(VisualAge_Patches));
             harmony.PatchAll(typeof(SkillFunction_Patches));
             harmony.PatchAll(typeof(Dragon_Patches));
+            harmony.PatchAll(typeof(LegendaryBook_Patches));
             pluginDir = DomainManager.Mod.GetModDirectory(base.ModIdStr);
             FileLogger.Info($"Initialized Backend Mod!");
             MergeModData();
@@ -86,7 +96,16 @@ namespace TaiwuModTest_Backend
             DomainManager.Mod.GetSetting(base.ModIdStr, "CustomCharTemplate", ref CustomCharTemplate);
             DomainManager.Mod.GetSetting(base.ModIdStr, "MaxExp", ref MaxExp);
             DomainManager.Mod.GetSetting(base.ModIdStr, "BuildingCore", ref BuildingCore);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "BuildingCoreAmount", ref BuildingCoreAmount);
             DomainManager.Mod.GetSetting(base.ModIdStr, "SkillLearnType", ref SkillLearnType);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "MaxFame", ref MaxFame);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "DoubleNeili", ref DoubleNeili);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "CustomName", ref CustomName);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "LearnLifeSkills", ref LearnLifeSkills);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "SetImmortal", ref SetImmortal);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "MaxJiao", ref MaxJiao);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "LegendaryBookMax", ref LegendaryBookMax);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "RemoveAgeMarkers", ref RemoveAgeMarkers);
             if (BossID >= 14 || BossID == 10)
             {
                 BossID = -1;

@@ -35,6 +35,7 @@ namespace TaiwuModTest_Backend.Patches
         public static void CustomPurityBonus(CombatCharacter attacker, CombatCharacter defender, ref CValuePercentBonus __result)
         {
             //FileLogger.Info($"In Purity Bonus Method.");
+            if (!Helpers.HasCustomFeature()) return;
             if (attacker.GetId() == BossPlugin.TaiwuID)
             {
                 if (__result < 33) __result = 33;
@@ -116,7 +117,7 @@ namespace TaiwuModTest_Backend.Patches
             BossPlugin.MergeModData();            
             GameData.Domains.Character.Character _character = DomainManager.Character.GetElement_Objects(characterId);
             if (_character.GetTemplateId() != BossPlugin.Taiwu_Template) return;
-            if (characterId != BossPlugin.TaiwuID)
+            if (characterId != BossPlugin.TaiwuID && _character.GetFullName().SurnameId == DomainManager.Taiwu.GetTaiwu().GetFullName().SurnameId)
             {
                 Helpers.RemoveAllEquippedWeapons(_character, context);
                 Helpers.EquipDefaultWeapon(_character, context);
@@ -152,7 +153,7 @@ namespace TaiwuModTest_Backend.Patches
         {
             GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
             //mirror match
-            if (__instance.GetId() != BossPlugin.TaiwuID && __instance.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
+            if (__instance.GetId() != BossPlugin.TaiwuID && __instance.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template && __instance.GetCharacter().GetFullName().SurnameId == DomainManager.Taiwu.GetTaiwu().GetFullName().SurnameId)
             {
                 Helpers.RemoveEquippedSkills(__instance.GetCharacter(), context, __instance.GetCharacter().GetEquippedCombatSkills().ToList());
                 List<short> clearSkills = new List<short>();
@@ -228,40 +229,47 @@ namespace TaiwuModTest_Backend.Patches
             {
                 taiwu.ChangeExp(context, 999999999);
             }
-            if (!DomainManager.Character.GetNameRelatedData(BossPlugin.TaiwuID).GetDisplayName(false).givenName.Contains("Noir"))
+            if (BossPlugin.CustomName != "" && DomainManager.Character.GetNameRelatedData(BossPlugin.TaiwuID).GetDisplayName(false).givenName != BossPlugin.CustomName)
             {
                 int customSurnameId = DomainManager.World.RegisterCustomText(context, "");
-                int customGivenNameId = DomainManager.World.RegisterCustomText(context, "<color=#FF2000>Noir</color>");
+                int customGivenNameId = DomainManager.World.RegisterCustomText(context, BossPlugin.CustomName);
                 FullName fullName = new FullName(customGivenNameId, -1, -1);
                 taiwu.SetFullName(fullName, context);
             }
-            foreach (Config.LifeSkillItem item in LifeSkill.Instance)
+            if (BossPlugin.LearnLifeSkills)
             {
-                short lifeskill = item.TemplateId;
-                if (taiwu.FindLearnedLifeSkillIndex(lifeskill) < 0)
+                foreach (Config.LifeSkillItem item in LifeSkill.Instance)
                 {
-                    DomainManager.Character.LearnLifeSkill(context, taiwu.GetId(), lifeskill, 31);
+                    short lifeskill = item.TemplateId;
+                    if (taiwu.FindLearnedLifeSkillIndex(lifeskill) < 0)
+                    {
+                        DomainManager.Character.LearnLifeSkill(context, taiwu.GetId(), lifeskill, 31);
+                    }
                 }
             }
-
-            //immortality
-            taiwu.SetActualAge(18, context);
-            taiwu.SetCurrAge(18, context);
-
-            //add all heartcore
-            if (BossPlugin.BuildingCore)
+            
+            if (BossPlugin.SetImmortal)
             {
-                Helpers.AddBuildingCoreItems(taiwu, context, 50);
+                taiwu.SetActualAge(18, context);
+                taiwu.SetCurrAge(18, context);
+            }
+            
+            if (BossPlugin.BuildingCore && BossPlugin.BuildingCoreAmount > 0)
+            {
+                Helpers.AddBuildingCoreItems(taiwu, context, BossPlugin.BuildingCoreAmount);
             }
 
-            //double your qi allocation
-            taiwu.SetExtraNeiliAllocation(taiwu.GetBaseNeiliAllocation(), context);
-
-            //repair all equipment
-            Helpers.RepairAllEquipment(taiwu, context);
-
-            //DomainManager.Extra.GmCmd_AddJiao(context, 1, 1, 2, true, true, true);
-            //DomainManager.Extra.GmCmd_AddJiao(context, 1, 1, 2, false, true, true);
+            if (BossPlugin.DoubleNeili)
+            {
+                taiwu.SetExtraNeiliAllocation(taiwu.GetBaseNeiliAllocation(), context);
+            }
+            
+            if (Helpers.HasCustomFeature(taiwu))
+            {
+                //repair all equipment
+                Helpers.RepairAllEquipment(taiwu, context);
+            }
+            
 
         }
 

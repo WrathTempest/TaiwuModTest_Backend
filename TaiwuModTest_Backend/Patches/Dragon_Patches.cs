@@ -19,6 +19,7 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPostfix]
         public static void ChangeTame(ExtraDomain __instance, DataContext context, GameData.DLC.FiveLoong.Jiao jiao)
         {
+            if (!BossPlugin.MaxJiao) return;
             jiao.TamePoint = 100;
             __instance.SetJiao(context, jiao);
         }
@@ -27,8 +28,9 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPrefix]
         public static void ChangeTame(ExtraDomain __instance, DataContext context, GameData.DLC.FiveLoong.Jiao jiao, short propertyTemplateId, ref int delta)
         {
+            if (!BossPlugin.MaxJiao) return;
             jiao.TamePoint = 100;
-            jiao.Properties = new GameData.DLC.FiveLoong.JiaoProperty(150);
+            jiao.Properties = new GameData.DLC.FiveLoong.JiaoProperty(100);
             if (delta < 0) delta *= -1;
             
         }
