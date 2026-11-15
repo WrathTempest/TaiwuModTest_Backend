@@ -58,15 +58,26 @@ namespace TaiwuModTest_Backend.Patches
                 activeSecondPhase.Remove(__instance.Type);
                 isFirstFall = true;
             }
-        }   
+        }
+
+        [HarmonyPatch(typeof(CombatDomain), "StartCombat")]
+        [HarmonyPostfix]
+        public static void InitSkillList_Patch(CombatDomain __instance, DataContext context)
+        {
+            CombatCharacter _selfChar = Helpers.GetPrivateField<CombatCharacter>(__instance, "_selfChar");
+            if (_selfChar.GetId() != BossPlugin.TaiwuID) return;
+            if (!BossPlugin.SecondPhase) return;
+            CombatDomain.RaiseCombatCharAboutToFall(context, _selfChar, ECombatCharAboutToFallType.AddPhase);
+        }
 
         [HarmonyPatch(typeof(BossNeigongBase), "OnCharAboutToFall")]
         [HarmonyPrefix]
         public static bool PlayerBossPhase(BossNeigongBase __instance, DataContext context, CombatCharacter combatChar)
         {
             GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
+            FileLogger.Info($"Trying to second phase trigger skill: {__instance.SkillTemplateId}");
             bool result;
-            if (taiwu.GetId() == combatChar.GetId())
+            if (taiwu.GetId() == combatChar.GetId() && __instance.CharacterId == taiwu.GetId())
             {
                 if (!activeSecondPhase.Contains(__instance.Type) && isFirstFall)
                 {
@@ -74,16 +85,17 @@ namespace TaiwuModTest_Backend.Patches
                     combatChar.ChangeBossPhaseEffectId = __instance.EffectId;
                     DomainManager.Combat.ShowSpecialEffectTips(combatChar.GetId(), __instance.EffectId, 0);
                     combatChar.SetXiangshuEffectId((short)__instance.EffectId, context);
-                    combatChar.SetMindMarkInfinityCount(0, context);
-                    combatChar.SetMindMarkInfinityProgress(0, context);
+                    combatChar.ClearAllDoingOrReserveCommand(context);
+                    combatChar.ClearMindRhythmAndUpheaval(context);
                     combatChar.SetHazardValue(0, context);
-                    combatChar.GetCharacter().SetHealth(combatChar.GetCharacter().GetLeftMaxHealth(false), context);
+                    combatChar.GetCharacter().SetHealth(combatChar.GetCharacter().GetLeftMaxHealth(), context);
                     combatChar.GetCharacter().SetDisorderOfQi(combatChar.GetOldDisorderOfQi(), context);
                     combatChar.SetMixPoisonAffectedCount(combatChar.GetMixPoisonAffectedCount().Clear(), context);
                     combatChar.SetBossPhase((sbyte)(combatChar.GetBossPhase() + 1), context);
                     Events.RaiseChangeBossPhase(context);
 
                     Helpers.Call(__instance, "ActivePhase2Effect", context);
+                    FileLogger.Info($"Boss Phase Triggered! Skill ID: {__instance.SkillTemplateId}");
                     activeSecondPhase.Add(__instance.Type);
                     isFirstFall = false;
                     result = false;
@@ -92,6 +104,7 @@ namespace TaiwuModTest_Backend.Patches
                 {
                     DomainManager.Combat.ShowSpecialEffectTips(combatChar.GetId(), __instance.EffectId, 0);
                     Helpers.Call(__instance, "ActivePhase2Effect", context);
+                    FileLogger.Info($"Boss Phase Triggered! Skill ID: {__instance.SkillTemplateId}");
                     activeSecondPhase.Add(__instance.Type);
                     result = false;
                 }
@@ -109,20 +122,36 @@ namespace TaiwuModTest_Backend.Patches
 
         private static bool isTaiwuInit = false;
 
+        [HarmonyPatch(typeof(CombatCharacter), "InitSkillList")]
+        [HarmonyPrefix]
+        public static void InitSkillList_Patch(CombatCharacter __instance, ref BossItem bossConfig)
+        {
+            if (__instance.GetId() != BossPlugin.TaiwuID) return;
+            if (!BossPlugin.IsBossEnabled()) return;
+            if (!IsBoss(__instance, __instance.GetId())) return;
+            bossConfig = null;
+        }
+
         [HarmonyPatch(typeof(CombatCharacter), "Init")]
         [HarmonyPrefix]
         public static void InitCombatCharacter(CombatCharacter __instance, CombatDomain combatDomain, int characterId, DataContext context)
         {
             BossPlugin.UpdatePlayerChar();
-            BossPlugin.MergeModData();            
+            BossPlugin.MergeModData();
+            activeSecondPhase.Clear();
+            isFirstFall = true;
             GameData.Domains.Character.Character _character = DomainManager.Character.GetElement_Objects(characterId);
             if (_character.GetTemplateId() != BossPlugin.Taiwu_Template) return;
-            if (characterId != BossPlugin.TaiwuID && _character.GetFullName().SurnameId == DomainManager.Taiwu.GetTaiwu().GetFullName().SurnameId)
+            if (characterId != BossPlugin.TaiwuID &&_character.GetFullName().SurnameId == DomainManager.Taiwu.GetTaiwu().GetFullName().SurnameId)
             {
+                List<short> equippedSkills = Helpers.GetEquippedCombatSkills(_character);
+                
+                Helpers.RemoveEquippedSkills(_character, context, equippedSkills);
                 Helpers.RemoveAllEquippedWeapons(_character, context);
                 Helpers.EquipDefaultWeapon(_character, context);
                 return;
-            }        
+            }
+            if (characterId != BossPlugin.TaiwuID) return;
             if (BossPlugin.IsBossEnabled())
             {
 
@@ -143,6 +172,10 @@ namespace TaiwuModTest_Backend.Patches
                 }
 
             }
+            if (IsBoss(__instance, characterId) && BossPlugin.IsBossEnabled())
+            {
+                ReplaceBossSkills(__instance, characterId, context);
+            }
             isTaiwuInit = true;
         }
 
@@ -153,6 +186,7 @@ namespace TaiwuModTest_Backend.Patches
         {
             GameData.Domains.Character.Character taiwu = DomainManager.Taiwu.GetTaiwu();
             //mirror match
+            /*
             if (__instance.GetId() != BossPlugin.TaiwuID && __instance.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template && __instance.GetCharacter().GetFullName().SurnameId == DomainManager.Taiwu.GetTaiwu().GetFullName().SurnameId)
             {
                 Helpers.RemoveEquippedSkills(__instance.GetCharacter(), context, __instance.GetCharacter().GetEquippedCombatSkills().ToList());
@@ -165,18 +199,12 @@ namespace TaiwuModTest_Backend.Patches
                 skillListInCombat = clearSkills;
                
                 return;
-            }
+            }*/
             if (taiwu == null || __instance.GetId() != taiwu.GetId()) return;
-            if (!Helpers.HasCustomFeature()) return;
+            //if (!Helpers.HasCustomFeature()) return;
             if (!isTaiwuInit) return;
-
             isTaiwuInit = false;
 
-            foreach (short id in skillListInCombat)
-            {
-                if (Config.CombatSkill.Instance[id] == null) continue;
-                if (Config.CombatSkill.Instance[id].EquipType != 0) return;
-            }
             var featureIds = taiwu.GetFeatureIds();
             if (BossPlugin.RemoveNegFeatures)
             {
@@ -195,10 +223,11 @@ namespace TaiwuModTest_Backend.Patches
             // Teach mod skills
             // =========================
 
-            Helpers.LearnSkillList(__instance, context, BossPlugin.NewSkillList);
+            Helpers.LearnSkillList(__instance, __instance.GetId(), context, BossPlugin.NewSkillList);
             List<short> attackSkills = new List<short>();
             foreach (short skill in BossPlugin.NewSkillList)
             {
+                FileLogger.Info($"Adding Mod Skill with ID: {skill}");
                 CombatSkillItem SkillConfig = Config.CombatSkill.Instance[skill];
                 if (SkillConfig.EquipType == 1)
                 {
@@ -214,10 +243,7 @@ namespace TaiwuModTest_Backend.Patches
             LearnSectSkills(__instance, context);
             LearnSkillOfType(__instance, context, BossPlugin.SkillLearnType);
 
-            if (IsBoss(__instance, __instance.GetId()) && BossPlugin.IsBossEnabled())
-            {
-                ReplaceBossSkills(__instance, __instance.GetId(), context);
-            }
+            
 
             //redistribute so that the elements are in harmony
             if (BossPlugin.SetHarmony)
@@ -250,8 +276,8 @@ namespace TaiwuModTest_Backend.Patches
             
             if (BossPlugin.SetImmortal)
             {
-                taiwu.SetActualAge(18, context);
-                taiwu.SetCurrAge(18, context);
+                taiwu.SetActualAge(21, context);
+                taiwu.SetCurrAge(21, context);
             }
             
             if (BossPlugin.BuildingCore && BossPlugin.BuildingCoreAmount > 0)
@@ -320,16 +346,16 @@ namespace TaiwuModTest_Backend.Patches
             }
             FileLogger.Info($"[ReplaceBossSkills] attempting to set boss skills...");
             FileLogger.Info($"Setting Attack Skills...");
-            Helpers.ReplaceAttackSkillList(combatCharacter, context, attackSkills);
+            Helpers.ReplaceAttackSkillList(combatCharacter, characterId, context, attackSkills);
             FileLogger.Info($"Successfully Set Attack Skills!");
             FileLogger.Info($"Setting Movement Skills...");
-            Helpers.ReplaceAgileSkillList(combatCharacter, context, agileSkills);
+            Helpers.ReplaceAgileSkillList(combatCharacter, characterId, context, agileSkills);
             FileLogger.Info($"Successfully Set Movement Skills!");
             FileLogger.Info($"Setting Defense Skills...");
-            Helpers.ReplaceDefenseSkillList(combatCharacter, context, defenseSkills);
+            Helpers.ReplaceDefenseSkillList(combatCharacter, characterId, context, defenseSkills);
             FileLogger.Info($"Successfully Set Defense Skills!");
             FileLogger.Info($"Setting Neigong Skills...");
-            Helpers.AppendNeigongSkills(combatCharacter, context, neigongSkills);
+            Helpers.AppendNeigongSkills(combatCharacter, characterId,context, neigongSkills);
             FileLogger.Info($"Successfully Set Neigong Skills!");
         }
 
@@ -432,7 +458,7 @@ namespace TaiwuModTest_Backend.Patches
                     typeSkills.Add(skill.TemplateId);
                 }
             }
-            Helpers.LearnSkillList(character, context, typeSkills);
+            Helpers.LearnSkillList(character, character.GetId(), context, typeSkills);
         }
 
         public static void LearnSectSkills(CombatCharacter character, DataContext context)
@@ -449,7 +475,7 @@ namespace TaiwuModTest_Backend.Patches
                     sectSkills.Add(skill.TemplateId);
                 }
             }
-            Helpers.LearnSkillList(character, context, sectSkills);
+            Helpers.LearnSkillList(character, character.GetId(), context, sectSkills);
         }
 
         public static void SetBossSkills(CombatCharacter character, DataContext context)
@@ -470,7 +496,7 @@ namespace TaiwuModTest_Backend.Patches
 
                 }
             }
-            Helpers.LearnSkillList(character, context, bossSkills);
+            Helpers.LearnSkillList(character, character.GetId(), context, bossSkills);
         }
 
     }

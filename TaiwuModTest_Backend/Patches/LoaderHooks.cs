@@ -18,6 +18,7 @@ namespace TaiwuModTest_Backend.Patches
         public static void InitializeEquipSkills()
         {
             BossPlugin.MergeModData();
+            BossPlugin.InitializeModData();
             BossPlugin.UpdatePlayerChar();
         }
 
@@ -26,6 +27,7 @@ namespace TaiwuModTest_Backend.Patches
         public static void InitializeBossData()
         {
             BossPlugin.MergeModData();
+            BossPlugin.InitializeModData();
             BossPlugin.UpdatePlayerChar();
         }
 

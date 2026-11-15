@@ -30,7 +30,7 @@ namespace TaiwuModTest_Backend.Patches
 
         }
 
-        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetInteractionGrade")]
+        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetInteractionGrade", new Type[] {typeof (bool)})]
         [HarmonyPostfix]
         public static void InteractionGrade(GameData.Domains.Character.Character __instance, ref sbyte __result)
         {

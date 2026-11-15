@@ -14,6 +14,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using TaiwuModTest_Backend.Logging;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore;
@@ -98,14 +99,46 @@ namespace TaiwuModTest_Backend.Utils
             }
         }
 
+
+
         public static void RefreshModWeapons(GameData.Domains.Character.Character character, DataContext context)
         {
             var equipment = character.GetEquipment();
             var inventory = character.GetInventory();
             List<WeaponItem> weapons = new List<WeaponItem>();
+            List<ArmorItem> armors = new List<ArmorItem>();
             sbyte[] weaponSlots = EquipmentSlot.EquipmentType2Slots[0];
 
             weapons = ModConfigData.GetModConfigData<WeaponItem>("WeaponItem");
+            armors = ModConfigData.GetModConfigData<ArmorItem>("ArmorItem");
+            List<int> armorslots = new List<int> { EquipmentSlot.Torso, EquipmentSlot.Helm, EquipmentSlot.Bracers, EquipmentSlot.Boots };
+            ///*
+            foreach (int armorslot in armorslots)
+            {
+                if (equipment[armorslot].IsValid())
+                {
+                    ItemKey armor = equipment[armorslot];
+                    character.ChangeEquipment(context, (sbyte)armorslot, -1, ItemKey.Invalid);
+                    character.RemoveInventoryItem(context, armor, 1, true);
+                }
+            }
+            if (armors.Count >= 4)
+            {
+                ItemKey torso = DomainManager.Item.CreateArmor(context, armors[0].TemplateId, 2);
+                ItemKey helm = DomainManager.Item.CreateArmor(context, armors[1].TemplateId, 2);
+                ItemKey bracers = DomainManager.Item.CreateArmor(context, armors[2].TemplateId, 2);
+                ItemKey boots = DomainManager.Item.CreateArmor(context, armors[3].TemplateId, 2);
+                character.AddInventoryItem(context, torso, 1);
+                character.AddInventoryItem(context, helm, 1);
+                character.AddInventoryItem(context, bracers, 1);
+                character.AddInventoryItem(context, boots, 1);
+                character.ChangeEquipment(context, -1, EquipmentSlot.Torso, torso);
+                character.ChangeEquipment(context, -1, EquipmentSlot.Helm, helm);
+                character.ChangeEquipment(context, -1, EquipmentSlot.Bracers, bracers);
+                character.ChangeEquipment(context, -1, EquipmentSlot.Boots, boots);
+            }
+            //*/
+            
             int modWeaponCount = weapons.Count() > 3 ? 3 : weapons.Count();
             if (weapons.Count > 0)
             {
@@ -132,7 +165,6 @@ namespace TaiwuModTest_Backend.Utils
                     character.AddInventoryItem(context, weapon, 1);
                     character.ChangeEquipment(context, -1, weaponSlots[i], weapon);
                 }
-
             }
         }
         public static bool HasCustomFeature(GameData.Domains.Character.Character character)
@@ -159,13 +191,29 @@ namespace TaiwuModTest_Backend.Utils
             return false;
         }
 
-
-
-
-        public static void EquipAttackSkillList(CombatCharacter __instance, DataContext context, List<short> newskillList)
+        public static List<short> GetEquippedCombatSkills(GameData.Domains.Character.Character _character)
         {
-            int id = __instance.GetId();
-            GameData.Domains.Character.Character Char = __instance.GetCharacter();
+            List<short> equippedSkills = new List<short>();
+            for (int i = 0; i < 5; i++)
+            {
+                foreach (short ptr in _character.GetCombatSkillEquipment()[(sbyte)i])
+                {
+                    short skillId = ptr;
+                    bool flag2 = skillId >= 0 && _character.GetCombatSkillCanAffect(skillId);
+                    if (flag2)
+                    {
+                        equippedSkills.Add(skillId);
+                    }
+                }
+            }
+            return equippedSkills;
+        }
+
+
+
+        public static void EquipAttackSkillList(CombatCharacter __instance, int id, DataContext context, List<short> newskillList)
+        {
+            GameData.Domains.Character.Character Char = DomainManager.Character.GetElement_Objects(id);
             //LearnSkillList(__instance, context, newskillList);
             short[] equippedCombatSkills = Char.GetEquippedCombatSkills();
 
@@ -198,16 +246,24 @@ namespace TaiwuModTest_Backend.Utils
             }
         }
 
-        public static void AppendNeigongSkills(CombatCharacter __instance, DataContext context, List<short> newskillList)
+        public static void AppendNeigongSkills(CombatCharacter __instance, int id, DataContext context, List<short> newskillList)
         {
-            int id = __instance.GetId();
-            GameData.Domains.Character.Character Char = __instance.GetCharacter();
-            LearnSkillList(__instance, context, newskillList);
-            short[] equippedCombatSkills = Char.GetEquippedCombatSkills();
+            GameData.Domains.Character.Character Char = DomainManager.Character.GetElement_Objects(id);
+            LearnSkillList(__instance, id, context, newskillList);
+            List<short> neigongSkills = new List<short>();
+            foreach (short ptr in Char.GetCombatSkillEquipment()[0])
+            {
+                short skillId = ptr;
+                bool flag2 = skillId >= 0 && Char.GetCombatSkillCanAffect(skillId);
+                if (flag2)
+                {
+                    neigongSkills.Add(skillId);
+                }
+            }
             List<short> actualSkills = new List<short>();
             foreach (short skill in newskillList)
             {
-                if (Config.CombatSkill.Instance[skill] != null && !equippedCombatSkills.Contains(skill))
+                if (Config.CombatSkill.Instance[skill] != null && !neigongSkills.Contains(skill))
                 {
                     sbyte equiptype = Config.CombatSkill.Instance[skill].EquipType;
                     int availableSlotCount = (int)Char.GetCombatSkillSlotCountWithGeneric(equiptype) - Char.GetCombatSkillTypeRequireGrid(equiptype);
@@ -219,16 +275,24 @@ namespace TaiwuModTest_Backend.Utils
                     }
                 }
             }
-            actualSkills.AddRange(__instance.GetNeigongList());
+            actualSkills.AddRange(neigongSkills);
             __instance.SetNeigongList(actualSkills, context);
         }
 
-        public static void ReplaceAgileSkillList(CombatCharacter __instance, DataContext context, List<short> newskillList)
+        public static void ReplaceAgileSkillList(CombatCharacter __instance, int id, DataContext context, List<short> newskillList)
         {
-            int id = __instance.GetId();
-            GameData.Domains.Character.Character Char = __instance.GetCharacter();
-            LearnSkillList(__instance, context, newskillList);
-            List<short> agileSkills = __instance.GetAgileSkillList();
+            GameData.Domains.Character.Character Char = DomainManager.Character.GetElement_Objects(id);
+            LearnSkillList(__instance, id, context, newskillList);
+            List<short> agileSkills = new List<short>();
+            foreach (short ptr in Char.GetCombatSkillEquipment()[2])
+            {
+                short skillId = ptr;
+                bool flag2 = skillId >= 0 && Char.GetCombatSkillCanAffect(skillId);
+                if (flag2)
+                {
+                    agileSkills.Add(skillId);
+                }
+            }
             RemoveEquippedSkills(Char, context, agileSkills);
             List<short> actualSkills = new List<short>();
             foreach (short skill in newskillList)
@@ -248,12 +312,20 @@ namespace TaiwuModTest_Backend.Utils
             __instance.SetAgileSkillList(actualSkills, context); //actually set it inside combat
         }
 
-        public static void ReplaceDefenseSkillList(CombatCharacter __instance, DataContext context, List<short> newskillList)
+        public static void ReplaceDefenseSkillList(CombatCharacter __instance, int id, DataContext context, List<short> newskillList)
         {
-            int id = __instance.GetId();
-            GameData.Domains.Character.Character Char = __instance.GetCharacter();
-            LearnSkillList(__instance, context, newskillList);
-            List<short> defenseSkills = __instance.GetDefenceSkillList();
+            GameData.Domains.Character.Character Char = DomainManager.Character.GetElement_Objects(id);
+            LearnSkillList(__instance, id, context, newskillList);
+            List<short> defenseSkills = new List<short>();
+            foreach (short ptr in Char.GetCombatSkillEquipment()[3])
+            {
+                short skillId = ptr;
+                bool flag2 = skillId >= 0 && Char.GetCombatSkillCanAffect(skillId);
+                if (flag2)
+                {
+                    defenseSkills.Add(skillId);
+                }
+            }
             RemoveEquippedSkills(Char, context, defenseSkills);
             List<short> actualSkills = new List<short>();
             foreach (short skill in newskillList)
@@ -273,12 +345,20 @@ namespace TaiwuModTest_Backend.Utils
             __instance.SetDefenceSkillList(actualSkills, context); //actually set it inside combat
         }
 
-        public static void ReplaceAttackSkillList(CombatCharacter __instance, DataContext context, List<short> newskillList)
+        public static void ReplaceAttackSkillList(CombatCharacter __instance, int id, DataContext context, List<short> newskillList)
         {
-            int id = __instance.GetId();
-            GameData.Domains.Character.Character Char = __instance.GetCharacter();
-            LearnSkillList(__instance, context, newskillList);
-            List<short> attackSkills = __instance.GetAttackSkillList();
+            GameData.Domains.Character.Character Char = DomainManager.Character.GetElement_Objects(id);
+            LearnSkillList(__instance, id, context, newskillList);
+            List<short> attackSkills = new List<short>();
+            foreach (short ptr in Char.GetCombatSkillEquipment()[1])
+            {
+                short skillId = ptr;
+                bool flag2 = skillId >= 0 && Char.GetCombatSkillCanAffect(skillId);
+                if (flag2)
+                {
+                    attackSkills.Add(skillId);
+                }
+            }
             RemoveEquippedSkills(Char, context, attackSkills);
             List<short> actualSkills = new List<short>();
             foreach (short skill in newskillList)
@@ -297,12 +377,12 @@ namespace TaiwuModTest_Backend.Utils
             }
             __instance.SetAttackSkillList(actualSkills, context); //actually set it inside combat
         }
-        public static void LearnSkillList(CombatCharacter __instance, DataContext context, List<short> skillList)
+        public static void LearnSkillList(CombatCharacter __instance, int id, DataContext context, List<short> skillList)
         {
             ushort readingState = 1;
             ushort activationState = 1;
-            int id = __instance.GetId();
-            List<short> learnedCombatSkills = __instance.GetCharacter().GetLearnedCombatSkills();
+            GameData.Domains.Character.Character character = DomainManager.Character.GetElement_Objects(id);
+            List<short> learnedCombatSkills = character.GetLearnedCombatSkills();
             for (int i = 0; i < skillList.Count; i++)
             {
                 if (!learnedCombatSkills.Contains(skillList[i]))
@@ -320,7 +400,7 @@ namespace TaiwuModTest_Backend.Utils
                     DomainManager.Taiwu.RegisterCombatSkill(context, combatSkill);
                 }
             }
-            __instance.GetCharacter().SetLearnedCombatSkills(learnedCombatSkills, context);
+            character.SetLearnedCombatSkills(learnedCombatSkills, context);
         }
         public static void ApplySpecialEffect(SpecialEffectDomain __instance, DataContext context, CombatSkillKey skillKey, Type specialEffectType, sbyte effectActiveType)
         {
@@ -456,6 +536,25 @@ namespace TaiwuModTest_Backend.Utils
         {
             string caller = GetRealCaller(skipFrames + 1); // +1 for hero.battleDataBehaviour.battleData method
             //Main.Log.LogInfo($"{message} Called by: {caller}");
+        }
+
+        public static object Call(
+    object instance,
+    string methodName,
+    Type[] paramTypes,
+    params object[] args)
+        {
+            if (instance == null)
+                throw new ArgumentNullException(nameof(instance));
+
+            Type type = instance.GetType();
+
+            MethodInfo method = AccessTools.Method(type, methodName, paramTypes);
+
+            if (method == null)
+                throw new MissingMethodException(type.FullName, methodName);
+
+            return method.Invoke(instance, args);
         }
 
         public static object Call(

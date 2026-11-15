@@ -34,6 +34,8 @@ namespace TaiwuModTest_Backend.Passives
             base.AppendAffectedData(context, this.CharacterId, 102, EDataModifyType.TotalPercent, -1);
             base.CombatChar.OuterInjuryAutoHealSpeeds.Add(1);
             base.CombatChar.InnerInjuryAutoHealSpeeds.Add(1);
+            base.CombatChar.InnerOldInjuryAutoHealSpeeds.Add(1);
+            base.CombatChar.OuterOldInjuryAutoHealSpeeds.Add(1);
             //base.AppendAffectedAllEnemyData(context, 212, EDataModifyType.Custom, -1);
             //base.AppendAffectedAllEnemyData(context, 213, EDataModifyType.Custom, -1);
             NeiliAllocation originNeiliAllocation = base.CombatChar.GetOriginNeiliAllocation();
@@ -61,10 +63,10 @@ namespace TaiwuModTest_Backend.Passives
         }
         public override void OnDisable(DataContext context)
         {
-            Events.UnRegisterHandler_DistanceChanged(new Events.OnDistanceChanged(this.OnDistanceChanged));
-            base.OnDisable(context);
+            Events.UnRegisterHandler_DistanceChanged(new Events.OnDistanceChanged(this.OnDistanceChanged));           
             Events.UnRegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.UnRegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
+            base.OnDisable(context);
         }
 
         private void OnDistanceChanged(DataContext context, CombatCharacter mover, short distance, bool isMove, bool isForced)
@@ -142,7 +144,7 @@ namespace TaiwuModTest_Backend.Passives
                 bool flag2 = DomainManager.Combat.InterruptSkill(context, base.CurrEnemyChar, 100);
                 if (flag2)
                 {
-                    base.CurrEnemyChar.SetAnimationToPlayOnce(DomainManager.Combat.GetHittedAni(base.CurrEnemyChar, 2), context);
+                    base.CurrEnemyChar.SetAnimationToPlayOnce(base.CurrEnemyChar.GetBeHitAni(2), context);
                     DomainManager.Combat.SetProperLoopAniAndParticle(context, base.CurrEnemyChar, false);
                     base.ShowSpecialEffectTips(1);
                 }
@@ -164,7 +166,7 @@ namespace TaiwuModTest_Backend.Passives
 
                 if (fieldId == 7 || fieldId == 8)
                 {
-                    return -ReduceRecoveryOfBreathAndStancePercent;
+                    return ReduceRecoveryOfBreathAndStancePercent;
                 }
             }
 

@@ -20,7 +20,7 @@ using GameData.Domains.Character;
 namespace TaiwuModTest_Backend
 {
     [PluginConfig("TaiwuBossMod", "Izayoixx", "1.0.0.0")]
-    public class BossPlugin : TaiwuRemakeHarmonyPlugin
+    public class BossPlugin : TaiwuRemakePlugin
     {
         public static string identifier = "com.izayoixx.TaiwuBossMod";
         private Harmony harmony;
@@ -50,6 +50,8 @@ namespace TaiwuModTest_Backend
         public static bool MaxJiao = false;
         public static bool LegendaryBookMax = false;
         public static bool RemoveAgeMarkers = false;
+        public static bool SecondPhase = false;
+        public static bool MaxPower = false;
 
         public static List<CustomEffect> CustomEffectDict = new List<CustomEffect>();
 
@@ -75,6 +77,7 @@ namespace TaiwuModTest_Backend
             harmony.PatchAll(typeof(SkillFunction_Patches));
             harmony.PatchAll(typeof(Dragon_Patches));
             harmony.PatchAll(typeof(LegendaryBook_Patches));
+            harmony.PatchAll(typeof(CharacterRecruit_Patches));
             pluginDir = DomainManager.Mod.GetModDirectory(base.ModIdStr);
             FileLogger.Info($"Initialized Backend Mod!");
             MergeModData();
@@ -106,6 +109,8 @@ namespace TaiwuModTest_Backend
             DomainManager.Mod.GetSetting(base.ModIdStr, "MaxJiao", ref MaxJiao);
             DomainManager.Mod.GetSetting(base.ModIdStr, "LegendaryBookMax", ref LegendaryBookMax);
             DomainManager.Mod.GetSetting(base.ModIdStr, "RemoveAgeMarkers", ref RemoveAgeMarkers);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "SecondPhase", ref SecondPhase);
+            DomainManager.Mod.GetSetting(base.ModIdStr, "MaxPower", ref MaxPower);
             if (BossID >= 14 || BossID == 10)
             {
                 BossID = -1;

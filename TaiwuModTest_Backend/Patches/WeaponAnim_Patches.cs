@@ -53,12 +53,12 @@ namespace TaiwuModTest_Backend.Patches
             return false;
         }
 
-        [HarmonyPatch(typeof(CombatDomain), "GetPrepareAttackAni")]
+        [HarmonyPatch(typeof(CombatCharacter), nameof(CombatCharacter.GetPrepareAttackAni))]
         [HarmonyPrefix]
-        public static void AttackPrepareAniPatch(CombatCharacter character, ref sbyte trickType)
+        public static void AttackPrepareAniPatch(CombatCharacter __instance, ref sbyte trickType)
         {
             if (BossPlugin.IsBossEnabled()) return;
-            if (character.GetId() == BossPlugin.TaiwuID || character.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
+            if (__instance.GetId() == BossPlugin.TaiwuID || __instance.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
             {
                 
                 if (trickType == 21)
@@ -74,12 +74,12 @@ namespace TaiwuModTest_Backend.Patches
 
         
 
-        [HarmonyPatch(typeof(CombatDomain), "GetAttackEffect")]
+        [HarmonyPatch(typeof(CombatCharacter), nameof(CombatCharacter.GetAttackEffect))]
         [HarmonyPrefix]
-        public static void AttackPrepareAniPatch2(CombatCharacter character, ref sbyte trickType)
+        public static void AttackPrepareAniPatch2(CombatCharacter __instance, ref sbyte trickType)
         {
             if (BossPlugin.IsBossEnabled()) return;
-            if (character.GetId() == BossPlugin.TaiwuID || character.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
+            if (__instance.GetId() == BossPlugin.TaiwuID || __instance.GetCharacter().GetTemplateId() == BossPlugin.Taiwu_Template)
             {
                 trickType = _currentTrick;
             }

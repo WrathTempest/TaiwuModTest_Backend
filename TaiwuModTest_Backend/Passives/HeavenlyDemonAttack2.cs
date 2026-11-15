@@ -40,11 +40,11 @@ namespace TaiwuModTest_Backend.Passives
 
             Array.Copy(base.CombatChar.GetDefeatMarkCollection().PoisonMarkList, this._selfLastPoisonMark, 6);
             this._selfMarkUid = new DataUid(8, 10, (ulong)((long)base.CharacterId), 50U);
-            GameDataBridge.AddPostDataModificationHandler(this._selfMarkUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnSelfMarkChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._selfMarkUid, base.DataHandlerKey, new DataModificationHandler(this.OnSelfMarkChanged));
 
             this._selfLastNeiliAllocation = base.CombatChar.GetNeiliAllocation();
             this._selfNeiliAllocationUid = new DataUid(8, 10, (ulong)((long)base.CharacterId), 3U);
-            GameDataBridge.AddPostDataModificationHandler(this._selfNeiliAllocationUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnSelfNeiliAllocationChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._selfNeiliAllocationUid, base.DataHandlerKey, new DataModificationHandler(this.OnSelfNeiliAllocationChanged));
             this.UpdateEnemyUid(true);
         }
 
@@ -226,12 +226,12 @@ namespace TaiwuModTest_Backend.Passives
                         bool flag6 = selfInjury.Item1 > 0;
                         if (flag6)
                         {
-                            DomainManager.Combat.RemoveInjury(context, base.CombatChar, part, false, selfInjury.Item1, false, false);
+                            base.CombatChar.RemoveInjury(context, part, false, (int)selfInjury.Item1, true, false, false);
                         }
                         bool flag7 = selfInjury.Item2 > 0;
                         if (flag7)
                         {
-                            DomainManager.Combat.RemoveInjury(context, base.CombatChar, part, true, selfInjury.Item2, false, false);
+                            base.CombatChar.RemoveInjury(context, part, true, (int)selfInjury.Item2, true, false, false);
                         }
                         affected = true;
                     }
@@ -263,9 +263,9 @@ namespace TaiwuModTest_Backend.Passives
             this._enemyTricksUid = new DataUid(8, 10, (ulong)((long)currEnemy.GetId()), 28U);
             this._enemyInjuriesUid = new DataUid(8, 10, (ulong)((long)currEnemy.GetId()), 29U);
             this._enemyNeiliAllocationUid = new DataUid(8, 10, (ulong)((long)currEnemy.GetId()), 3U);
-            GameDataBridge.AddPostDataModificationHandler(this._enemyTricksUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnEnemyTricksChanged));
-            GameDataBridge.AddPostDataModificationHandler(this._enemyInjuriesUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnEnemyInjuriesChanged));
-            GameDataBridge.AddPostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnEnemyNeiliAllocationChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._enemyTricksUid, base.DataHandlerKey, new DataModificationHandler(this.OnEnemyTricksChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._enemyInjuriesUid, base.DataHandlerKey, new DataModificationHandler(this.OnEnemyInjuriesChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey, new DataModificationHandler(this.OnEnemyNeiliAllocationChanged));
         }
 
         private DataUid _selfMarkUid;

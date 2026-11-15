@@ -23,6 +23,8 @@ namespace TaiwuModTest_Backend.Patches
         {
             CombatSkillKey skillKey = Helpers.GetPrivateField<CombatSkillKey>(__instance, "_id");
             if (skillKey.CharId != BossPlugin.TaiwuID) return;
+            if (!Helpers.HasCustomFeature()) return;
+            if (!BossPlugin.MaxPower) return;
             __result = __instance.GetMaxPower();
         }
 

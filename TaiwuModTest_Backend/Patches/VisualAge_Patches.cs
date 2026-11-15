@@ -14,6 +14,14 @@ namespace TaiwuModTest_Backend.Patches
     [HarmonyPriority(0)]
     public class VisualAge_Patches
     {
+        [HarmonyPatch(typeof(Character), nameof(Character.IsAbleToGrowBeards))]
+        [HarmonyPostfix]
+        public static void Beards(ref ValueTuple<bool, bool> __result)
+        {
+            if (!BossPlugin.RemoveAgeMarkers) return;
+            __result = new ValueTuple<bool, bool>(false, false);
+        }
+
         [HarmonyPatch(typeof(Character), nameof(Character.IsAbleToGrowBeard1))]
         [HarmonyPostfix]
         public static void Beard1(ref bool __result)

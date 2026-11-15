@@ -38,6 +38,11 @@ namespace TaiwuModTest_Backend.Passives
         {
             this.SetConstAffectingOnCombatBegin = true;
         }
+        private void OnCombatBegin(DataContext context)
+        {
+            this._addingCostCharId = -1;
+            this._addingCostSkillId = -1;
+        }
 
         // Token: 0x06000026 RID: 38 RVA: 0x00003284 File Offset: 0x00001484
         public override void OnEnable(DataContext context)
@@ -46,7 +51,7 @@ namespace TaiwuModTest_Backend.Passives
             this._neiliAllocationTypeRandomPool = ObjectPool<List<byte>>.Instance.Get();
             this._affected = false;
             this._defeatMarkUid = base.ParseCombatCharacterDataUid(50);
-            GameDataBridge.AddPostDataModificationHandler(this._defeatMarkUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnMarkChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._defeatMarkUid, base.DataHandlerKey, new DataModificationHandler(this.OnMarkChanged));
             Events.RegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.RegisterHandler_AttackSkillAttackHit(new Events.OnAttackSkillAttackHit(this.OnAttackSkillAttackHit));
             Events.RegisterHandler_AttackSkillAttackEnd(new Events.OnAttackSkillAttackEnd(this.OnAttackSkillAttackEnd));
@@ -64,6 +69,9 @@ namespace TaiwuModTest_Backend.Passives
             this.AffectDatas.Add(new AffectedDataKey(base.CharacterId, 219, -1, -1, -1, -1), EDataModifyType.Custom);
             this.AffectDatas.Add(new AffectedDataKey(base.CharacterId, 145, -1, -1, -1, -1), EDataModifyType.Add);
             this.AffectDatas.Add(new AffectedDataKey(base.CharacterId, 146, -1, -1, -1, -1), EDataModifyType.Add);
+
+            Events.RegisterHandler_CombatBegin(new Events.OnCombatBegin(this.OnCombatBegin));
+            Events.RegisterHandler_PrepareSkillBegin(new Events.OnPrepareSkillBegin(this.OnPrepareSkillBegin));
         }
 
         // Token: 0x06000027 RID: 39 RVA: 0x000033BD File Offset: 0x000015BD
@@ -72,7 +80,52 @@ namespace TaiwuModTest_Backend.Passives
             Events.UnRegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.UnRegisterHandler_AttackSkillAttackHit(new Events.OnAttackSkillAttackHit(this.OnAttackSkillAttackHit));
             Events.UnRegisterHandler_AttackSkillAttackEnd(new Events.OnAttackSkillAttackEnd(this.OnAttackSkillAttackEnd));
+            Events.UnRegisterHandler_CombatBegin(new Events.OnCombatBegin(this.OnCombatBegin));
+            Events.UnRegisterHandler_PrepareSkillBegin(new Events.OnPrepareSkillBegin(this.OnPrepareSkillBegin));
             GameDataBridge.RemovePostDataModificationHandler(this._defeatMarkUid, base.DataHandlerKey);
+        }
+        private void OnPrepareSkillBegin(DataContext context, int charId, bool isAlly, short skillId)
+        {
+            bool flag = charId != base.CharacterId || !base.CanAffect || !IsAttack(skillId) || !DomainManager.Combat.InAttackRange(base.CombatChar) || base.CombatChar.GetAutoCastingSkill();
+            if (!flag)
+            {
+                this._addingCostCharId = base.EnemyChar.GetId();
+                this._addingCostSkillId = skillId;
+                this.DoClearSkill(context);
+                this.DoMakeAttack();
+                //base.ShowSpecialEffectTips(1);
+                //base.ShowSpecialEffectTips(2);
+            }
+        }
+
+        private static bool IsAttack(short skillId)
+        {
+            return global::Config.CombatSkill.Instance[skillId].EquipType == 1;
+        }
+
+        private void DoClearSkill(DataContext context)
+        {
+            bool flag = (base.EnemyChar.GetAffectingDefendSkillId() < 0);
+            if (!flag)
+            {
+                DomainManager.Combat.ClearAffectingDefenseSkill(context, base.EnemyChar);
+                //base.ShowSpecialEffectTips(0);
+            }
+        }
+
+        private void DoMakeAttack()
+        {
+            Weapon weapon = DomainManager.Combat.GetUsingWeapon(base.CombatChar);
+            bool flag = weapon.GetTemplateId() != 884;
+            if (!flag)
+            {
+                CombatContext context = CombatContext.Create(base.CombatChar, null, -1, -1, -1, null);
+                int hitOdds = context.CalcProperty(3).HitOdds;
+                int damageValue = CFormula.FormulaCalcDamageValue((long)context.BaseDamage, (long)hitOdds, 100L, (long)context.AttackOdds);
+                damageValue *= (int)base.SkillInstance.GetPower();
+                context.Defender.AddMindDamage(context, damageValue, context.SkillTemplateId);
+                base.ShowSpecialEffectTips(3);
+            }
         }
 
         private void OnAttackSkillAttackEnd(CombatContext context, sbyte hitType, bool hit, int index)
@@ -136,7 +189,7 @@ namespace TaiwuModTest_Backend.Passives
             this._addPower = AddPowerUnit * (base.CombatChar.GetDefeatMarkCollection().GetTotalCount());
             DomainManager.SpecialEffect.InvalidateCache(context, base.CharacterId, 199);
             base.ShowSpecialEffectTips(1);
-            FileLogger.Info($"Mark Changed! Current Power: {this._addPower}");
+            //FileLogger.Info($"Mark Changed! Current Power: {this._addPower}");
         }
 
         protected override void OnCanUseChanged(DataContext context, DataUid dataUid)
@@ -250,6 +303,7 @@ namespace TaiwuModTest_Backend.Passives
 
         private unsafe void ChangeNeiliAllocation(DataContext context)
         {
+            AddPoisons(context);
             if (this._affected)
                 return;
 
@@ -291,7 +345,7 @@ namespace TaiwuModTest_Backend.Passives
             base.CurrEnemyChar.ChangeNeiliAllocation(context, affectType, -changeValue, true, true);
             base.CombatChar.ChangeNeiliAllocation(context, affectType, changeValue, true, true);
             base.CurrEnemyChar.SilenceNeiliAllocationAutoRecover(context, 240);
-            AddPoisons(context);
+            
             //base.ShowSpecialEffectTips(0);
             this._affected = true;
 
@@ -299,6 +353,15 @@ namespace TaiwuModTest_Backend.Passives
                 new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd)
             );
         }
+
+        private const int AddCostPercent = 100;
+
+        // Token: 0x040010E1 RID: 4321
+        private int _addingCostCharId;
+
+        // Token: 0x040010E2 RID: 4322
+        private short _addingCostSkillId;
+
         private sbyte AddStatePowerUnit = 25;
         private sbyte PoisonTypeCount = 1;
         private const int BasePoisonValue = 50;
@@ -312,7 +375,7 @@ namespace TaiwuModTest_Backend.Passives
         private const sbyte ChangeDamage = 50;
 
         // Token: 0x04000012 RID: 18
-        private const sbyte AddPowerUnit = 15;
+        private const sbyte AddPowerUnit = 2;
 
         // Token: 0x04000013 RID: 19
         private DataUid _defeatMarkUid;

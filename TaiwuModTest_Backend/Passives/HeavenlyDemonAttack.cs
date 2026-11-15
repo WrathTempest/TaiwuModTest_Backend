@@ -144,7 +144,7 @@ namespace TaiwuModTest_Backend.Passives
                 GameDataBridge.RemovePostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey);
             }
             this._enemyNeiliAllocationUid = new DataUid(8, 10, (ulong)((long)currEnemy.GetId()), 3U);
-            GameDataBridge.AddPostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey, new Action<DataContext, DataUid>(this.OnEnemyNeiliAllocationChanged));
+            GameDataBridge.AddPostDataModificationHandler(this._enemyNeiliAllocationUid, base.DataHandlerKey, new DataModificationHandler(this.OnEnemyNeiliAllocationChanged));
             DomainManager.Combat.UpdateSkillCanUse(context, currEnemy);
         }
 

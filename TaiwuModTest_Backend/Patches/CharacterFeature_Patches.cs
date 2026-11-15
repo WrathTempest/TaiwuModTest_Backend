@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using TaiwuModTest_Backend.Logging;
 using TaiwuModTest_Backend.Utils;
 
 namespace TaiwuModTest_Backend.Patches
@@ -51,25 +52,30 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPrefix]
         public static bool GiveFeatures(GameData.Domains.Character.Character __instance, short protagonistFeatureId)
         {
-            if (protagonistFeatureId <= 29) return true;
-            if (protagonistFeatureId == 30)
+            //update this whenever number of protagfeatures change!
+            if (protagonistFeatureId <= 47) return true;
+            if (protagonistFeatureId == 48)
             {
                 InitializeModFeatures(__instance);
             }
             return false;
         }
 
-        [HarmonyPatch(typeof(MapDomain), "GetCharacterTemplateId")]
-        [HarmonyPostfix]
-        public static void CustomTaiwuTemplate(ref short __result)
+        [HarmonyPatch(typeof(GameData.Domains.Character.Character), "OfflineCreateProtagonist")]
+        [HarmonyPrefix]
+        public static void CustomTaiwuTemplate(GameData.Domains.Character.Character __instance, ref short templateId)
         {
             BossPlugin.MergeModData();
-            if (DomainManager.Taiwu.GetTaiwu() != null) return;
+            BossPlugin.InitializeModData();
+            //if (DomainManager.Taiwu.GetTaiwu() != null) return;
             //if (!Helpers.HasCustomFeature()) return;
             if (!BossPlugin.CustomCharTemplate) return;
+
             List<CharacterItem> characters = ModConfigData.GetModConfigData<CharacterItem>("CharacterItem");
             if (characters[0] == null) return;
-            __result = characters[0].TemplateId; //the first entry in the .Json will be the protagonist template ID.
+            FileLogger.Info($"In OfflineCreateProtag Patch!");
+            Helpers.SetPrivateField<short>(__instance, "_templateId", characters[0].TemplateId);
+            templateId = characters[0].TemplateId; //the first entry in the .Json will be the protagonist template ID.
         }
 
         [HarmonyPatch(typeof(GameData.Domains.Character.Character), "GetTitles")]
