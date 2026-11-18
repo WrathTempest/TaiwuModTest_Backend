@@ -30,6 +30,94 @@ namespace TaiwuModTest_Backend.Patches
         private static List<int> activeSecondPhase = new List<int>();
         private static bool isFirstFall = true;
 
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(CombatDomain), nameof(CombatDomain.WeaponHasNeedTrick))]
+        [HarmonyPriority(0)]
+        public static void AllowDivineTricks(CombatCharacter character, ref bool __result)
+        {
+            if (character.GetId() != BossPlugin.TaiwuID) return;
+            if (BossPlugin.FreeSkills) return;
+            __result = true;
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(CombatDomain), nameof(CombatDomain.RemoveCostTrickByJiTrick))]
+        public static bool RemoveCostTrickByJiTrick_Prefix(
+        DataContext context,
+        CombatCharacter character,
+        short skillId,
+        List<NeedTrick> costTricks,
+        bool trulyCost)
+        {
+            if (character.GetId() != BossPlugin.TaiwuID)
+                return true;
+
+            if (BossPlugin.FreeSkills)
+                return true;
+
+            // No longer dependent on Special Effect 311.
+            const int maxInsteadCount = 999;
+
+            Dictionary<sbyte, byte> costTrickDict =
+                ObjectPool<Dictionary<sbyte, byte>>.Instance.Get();
+
+            Dictionary<sbyte, byte> lackTrickDict =
+                ObjectPool<Dictionary<sbyte, byte>>.Instance.Get();
+
+            Dictionary<sbyte, byte> extraDict =
+                ObjectPool<Dictionary<sbyte, byte>>.Instance.Get();
+
+            try
+            {
+                character.CalcCostTrickStatus(
+                    costTricks,
+                    costTrickDict,
+                    lackTrickDict);
+
+                costTricks.Clear();
+
+                // Do not substitute if Trick 12 or 21 is itself required.
+                bool canInstead = costTrickDict.Keys.All(
+                    x => x != 12 && x != 21);
+
+                if (canInstead)
+                {
+                    character.CalcInsteadTricks(
+                        extraDict,
+                        x => x == 12 || x == 21,
+                        costTrickDict,
+                        lackTrickDict,
+                        maxInsteadCount,
+                        false);
+                }
+
+                if (trulyCost)
+                {
+                    Events.RaiseJiTrickInsteadCostTricks(
+                        context,
+                        character,
+                        extraDict.Values.Sum(x => (int)x));
+                }
+
+                costTricks.AddRange(
+                    costTrickDict.Select(
+                        tup => new NeedTrick(tup.Key, tup.Value)));
+
+                costTricks.AddRange(
+                    extraDict.Select(
+                        tup => new NeedTrick(tup.Key, tup.Value)));
+            }
+            finally
+            {
+                ObjectPool<Dictionary<sbyte, byte>>.Instance.Return(costTrickDict);
+                ObjectPool<Dictionary<sbyte, byte>>.Instance.Return(lackTrickDict);
+                ObjectPool<Dictionary<sbyte, byte>>.Instance.Return(extraDict);
+            }
+
+            // Original method has been handled by this prefix.
+            return false;
+        }
+
         [HarmonyPatch(typeof(CFormulaHelper), "CalcConsummateChangeDamagePercent", new Type[] { typeof(CombatCharacter), typeof(CombatCharacter) })]
         [HarmonyPostfix]
         public static void CustomPurityBonus(CombatCharacter attacker, CombatCharacter defender, ref CValuePercentBonus __result)
@@ -104,7 +192,7 @@ namespace TaiwuModTest_Backend.Patches
                 {
                     DomainManager.Combat.ShowSpecialEffectTips(combatChar.GetId(), __instance.EffectId, 0);
                     Helpers.Call(__instance, "ActivePhase2Effect", context);
-                    FileLogger.Info($"Boss Phase Triggered! Skill ID: {__instance.SkillTemplateId}");
+                    FileLogger.Info($"Additional Second Phase Effect Triggered! Skill ID: {__instance.SkillTemplateId}");
                     activeSecondPhase.Add(__instance.Type);
                     result = false;
                 }
@@ -259,7 +347,7 @@ namespace TaiwuModTest_Backend.Patches
             {
                 int customSurnameId = DomainManager.World.RegisterCustomText(context, "");
                 int customGivenNameId = DomainManager.World.RegisterCustomText(context, BossPlugin.CustomName);
-                FullName fullName = new FullName(customGivenNameId, -1, -1);
+                FullName fullName = new FullName(customSurnameId, customGivenNameId, -1, -1, -1, 0);
                 taiwu.SetFullName(fullName, context);
             }
             if (BossPlugin.LearnLifeSkills)
@@ -487,13 +575,12 @@ namespace TaiwuModTest_Backend.Patches
             for (int i = 0; i < Boss.Instance.Count; i++)
             {
                 BossItem bossConfig = Boss.Instance[i];
-                foreach (short skill in bossConfig.PlayerCastSkills)
+                foreach (short[] phaseSkills in bossConfig.PhaseAttackSkills)
                 {
-                    if (bossConfig.PhaseAttackSkills[1].Contains(skill))
+                    for (int j = 0; j < phaseSkills.Length; j++)
                     {
-                        bossSkills.Add(skill);
+                        bossSkills.Add(phaseSkills[j]);
                     }
-
                 }
             }
             Helpers.LearnSkillList(character, character.GetId(), context, bossSkills);

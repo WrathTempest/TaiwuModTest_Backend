@@ -37,7 +37,7 @@ namespace TaiwuModTest_Backend
             foreach (SpecialEffectItem effect in Config.SpecialEffect.Instance)
             {
                 if (effect.ClassName == null) continue;
-                if (name.Contains(effect.ClassName) || effect.ClassName.Contains(name))
+                if (name == effect.ClassName)
                 {
                     templateId = effect.TemplateId;
                     break;

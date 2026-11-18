@@ -55,6 +55,36 @@ namespace TaiwuModTest_Backend.Passives
             base.AppendAffectedData(context, base.CharacterId, 76, EDataModifyType.Add, -1);
             //inevitable hits
             base.AppendAffectedData(context, base.CharacterId, 251, EDataModifyType.Custom, -1);
+
+            //Set defeat markers to 72 before you get defeated
+            base.CreateAffectedData(281, EDataModifyType.Custom, -1);
+            Events.RegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnCombatStateMachineUpdateEnd));
+        }
+
+        private void OnCombatStateMachineUpdateEnd(DataContext context, CombatCharacter combatChar)
+        {
+            bool flag = combatChar == base.CombatChar;
+            if (flag)
+            {
+                this.UpdateCanAffect();
+            }
+        }
+
+        // Token: 0x06001219 RID: 4633 RVA: 0x000D8E28 File Offset: 0x000D7028
+        private void UpdateCanAffect()
+        {
+            bool canAffect = CombatChar.GetDefeatMarkCollection().GetTotalCount() < RequireDefeatMarkCount && base.CombatChar.CalcBreakBodyPartCount() < RequireBreakBodyPartCount;
+            bool flag = canAffect == this._canAffect;
+            if (!flag)
+            {
+                bool needUpdate = this._canAffect;
+                this._canAffect = canAffect;
+                bool flag2 = needUpdate;
+                if (flag2)
+                {
+                    DomainManager.Combat.AddToCheckFallenSet(base.CharacterId);
+                }
+            }
         }
         public override void OnEnable(DataContext context)
         {
@@ -203,7 +233,15 @@ namespace TaiwuModTest_Backend.Passives
             40
         };
 
-        private const int AddNormalAttackPercent = 200;
+        private const int RequireDefeatMarkCount = 72;
+
+        // Token: 0x04000A9A RID: 2714
+        private const int RequireBreakBodyPartCount = 6;
+
+        // Token: 0x04000A9B RID: 2715
+        private bool _canAffect;
+
+        private const int AddNormalAttackPercent = 350;
 
         private const int DamageMultMoreStyles = 3;
 
@@ -212,10 +250,10 @@ namespace TaiwuModTest_Backend.Passives
         private bool _inAttackRange;
 
         // Token: 0x0400001B RID: 27
-        private const int AddDamage = 150;
+        private const int AddDamage = 200;
 
         // Token: 0x0400001C RID: 28
-        private const int ReduceDamage = -60;
+        private const int ReduceDamage = -70;
 
         private sbyte AddNeiliAllocationFrame = 60;
 

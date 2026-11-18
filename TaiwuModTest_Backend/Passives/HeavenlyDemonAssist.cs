@@ -47,6 +47,7 @@ namespace TaiwuModTest_Backend.Passives
         // Token: 0x06000026 RID: 38 RVA: 0x00003284 File Offset: 0x00001484
         public override void OnEnable(DataContext context)
         {
+            base.OnEnable(context);
             this._addPower = 0;
             this._neiliAllocationTypeRandomPool = ObjectPool<List<byte>>.Instance.Get();
             this._affected = false;
@@ -69,7 +70,6 @@ namespace TaiwuModTest_Backend.Passives
             this.AffectDatas.Add(new AffectedDataKey(base.CharacterId, 219, -1, -1, -1, -1), EDataModifyType.Custom);
             this.AffectDatas.Add(new AffectedDataKey(base.CharacterId, 145, -1, -1, -1, -1), EDataModifyType.Add);
             this.AffectDatas.Add(new AffectedDataKey(base.CharacterId, 146, -1, -1, -1, -1), EDataModifyType.Add);
-
             Events.RegisterHandler_CombatBegin(new Events.OnCombatBegin(this.OnCombatBegin));
             Events.RegisterHandler_PrepareSkillBegin(new Events.OnPrepareSkillBegin(this.OnPrepareSkillBegin));
         }
@@ -83,6 +83,7 @@ namespace TaiwuModTest_Backend.Passives
             Events.UnRegisterHandler_CombatBegin(new Events.OnCombatBegin(this.OnCombatBegin));
             Events.UnRegisterHandler_PrepareSkillBegin(new Events.OnPrepareSkillBegin(this.OnPrepareSkillBegin));
             GameDataBridge.RemovePostDataModificationHandler(this._defeatMarkUid, base.DataHandlerKey);
+            base.OnDisable(context);
         }
         private void OnPrepareSkillBegin(DataContext context, int charId, bool isAlly, short skillId)
         {
@@ -222,7 +223,6 @@ namespace TaiwuModTest_Backend.Passives
             }
             return result;
         }
-
         private void OnStateMachineUpdateEnd(DataContext context, CombatCharacter combatChar)
         {
             this._affected = false;
@@ -375,7 +375,7 @@ namespace TaiwuModTest_Backend.Passives
         private const sbyte ChangeDamage = 50;
 
         // Token: 0x04000012 RID: 18
-        private const sbyte AddPowerUnit = 2;
+        private const sbyte AddPowerUnit = 3;
 
         // Token: 0x04000013 RID: 19
         private DataUid _defeatMarkUid;

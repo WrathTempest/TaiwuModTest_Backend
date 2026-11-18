@@ -16,7 +16,7 @@ using TaiwuModTest_Backend.Utils;
 namespace TaiwuModTest_Backend.Patches
 {
     [HarmonyPatch]
-    [HarmonyPriority(0)]
+    
     public class SpecialEffect_Patches
     {
         private static Type ResolveSpecialEffectType(string fullTypeName)
@@ -41,6 +41,7 @@ namespace TaiwuModTest_Backend.Patches
         typeof(sbyte)
         })]
         [HarmonyPrefix]
+        [HarmonyPriority(0)]
         public static bool CustomEffectPatch(
             SpecialEffectDomain __instance,
             DataContext context,
@@ -81,6 +82,7 @@ namespace TaiwuModTest_Backend.Patches
             // Custom effects: Taiwu only
             if (charId == BossPlugin.TaiwuID)
             {
+                FileLogger.Info($"Taiwu Special Effect Trying to add with ID: {effectTemplateId}, from skill: {skillTemplateId}");
                 foreach (CustomEffect customEffect in BossPlugin.CustomEffectDict)
                 {
                     if (effectConfig.ClassName != customEffect.ClassName)

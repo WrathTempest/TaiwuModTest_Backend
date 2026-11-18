@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <BaseOutputPath>C:\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Mod\TaiwuTestMod\Plugins</BaseOutputPath>
+    <BaseOutputPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Mod\TaiwuTestMod\Plugins</BaseOutputPath>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
 
@@ -17,24 +17,32 @@
       <HintPath>DLL\0Harmony.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>..\..\..\..\Users\Taba\source\repos\PersonalFeats\lib\Assembly-CSharp_public.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="GameData">
-      <HintPath>..\..\..\..\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.dll</HintPath>
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="GameData.ArchiveData">
-      <HintPath>..\..\..\..\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.ArchiveData.dll</HintPath>
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.ArchiveData.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="GameData.Combat.Math">
-      <HintPath>..\..\..\..\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Combat.Math.dll</HintPath>
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Combat.Math.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="GameData.Shared">
-      <HintPath>..\..\..\..\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Shared.dll</HintPath>
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Shared.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="GameData.Utilities">
-      <HintPath>..\..\..\..\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Utilities.dll</HintPath>
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Utilities.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="GameData.Utilities.Structure">
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\GameData.Utilities.Structure.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Newtonsoft.Json">
@@ -50,7 +58,11 @@
       <Private>False</Private>
     </Reference>
     <Reference Include="TaiwuModdingLib">
-      <HintPath>..\..\..\..\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Backend\TaiwuModdingLib.dll</HintPath>
+      <HintPath>D:\Steam\steamapps\common\The Scroll Of Taiwu\Backend\TaiwuModdingLib.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UniRx">
+      <HintPath>..\..\..\..\Users\Taba\source\repos\PersonalFeats\lib\UniRx_public.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Unity.TextMeshPro">
@@ -65,12 +77,20 @@
       <HintPath>DLL\UnityEngine.AnimationModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="UnityEngine.AssetBundleModule">
+      <HintPath>D:\Games\Pathfinder - Wrath of the Righteous\Wrath_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>DLL\UnityEngine.CoreModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="UnityEngine.ImageConversionModule">
       <HintPath>DLL\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>D:\Games\Pathfinder - Wrath of the Righteous\Wrath_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
@@ -83,6 +103,10 @@
     </Reference>
     <Reference Include="UnityEngine.UI">
       <HintPath>DLL\UnityEngine.UI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityModManager">
+      <HintPath>D:\Games\Pathfinder - Wrath of the Righteous\Wrath_Data\Managed\UnityModManager\UnityModManager.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>

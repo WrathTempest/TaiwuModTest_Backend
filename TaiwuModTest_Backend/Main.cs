@@ -15,6 +15,7 @@ using TaiwuModTest_Backend.Logging;
 using TaiwuModTest_Backend.Utils;
 using TaiwuModTest_Backend.Passives;
 using TaiwuModTest_Backend.Patches;
+using TaiwuModTest_Backend.BossAnimPatches;
 using GameData.Domains.Character;
 
 namespace TaiwuModTest_Backend
@@ -77,7 +78,8 @@ namespace TaiwuModTest_Backend
             harmony.PatchAll(typeof(SkillFunction_Patches));
             harmony.PatchAll(typeof(Dragon_Patches));
             harmony.PatchAll(typeof(LegendaryBook_Patches));
-            harmony.PatchAll(typeof(CharacterRecruit_Patches));
+            //harmony.PatchAll(typeof(CharacterRecruit_Patches));
+            harmony.PatchAll(typeof(BossCastBackend));
             pluginDir = DomainManager.Mod.GetModDirectory(base.ModIdStr);
             FileLogger.Info($"Initialized Backend Mod!");
             MergeModData();
