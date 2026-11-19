@@ -3,11 +3,7 @@ using HarmonyLib;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
-using TaiwuModTest_Backend.Logging;
 
 namespace TaiwuModTest_Backend.BossAnimPatches
 {
@@ -86,12 +82,45 @@ namespace TaiwuModTest_Backend.BossAnimPatches
     public static class BossCastBackend
     {
         const string FallbackPrepareAni = "S_boss6_C_007";
+
+        // Suffixes the game inserts for music weapons ("musicWeaponFix").
+        // "_flute" is confirmed from your error log. Add others once you find them.
+        static readonly string[] WeaponFixes = { "_flute" };
+
         static bool _applied;
 
         class PrefixEntry
         {
             public string Prefix;
             public string SourceLabel;
+        }
+
+        // Make AnimDataCollection.Data[dst] point at the same AnimData as [src].
+        // Written without naming the AnimData type so no extra using is needed.
+        static void Alias(string dst, string src)
+        {
+            if (AnimDataCollection.Data.ContainsKey(dst)) return;
+            if (!AnimDataCollection.Data.ContainsKey(src)) return;
+            AnimDataCollection.Data[dst] = AnimDataCollection.Data[src];
+        }
+
+        // For one skill, register the weapon-suffixed keys the game will look up.
+        static void AddWeaponFixAliases(object cfg)
+        {
+            string prep = Util.Get(cfg, "PlayerCastBossSkillPrepareAni") as string;
+            string cast = Util.Get(cfg, "PlayerCastBossSkillAni") as string;
+
+            for (int i = 0; i < WeaponFixes.Length; i++)
+            {
+                string fix = WeaponFixes[i];
+                if (!string.IsNullOrEmpty(prep))
+                {
+                    Alias(prep + fix + "_1_1", prep + "_1_1");
+                    Alias(prep + fix + "_1", prep + "_1");
+                }
+                if (!string.IsNullOrEmpty(cast))
+                    Alias(cast + fix, cast);
+            }
         }
 
         static void Ensure()
@@ -192,6 +221,15 @@ namespace TaiwuModTest_Backend.BossAnimPatches
                     }
                 }
             }
+
+            // 4. Final pass: weapon-suffix aliases for EVERY skill that now has
+            //    a player-cast animation (ours and the devs' own, e.g. 834/838).
+            for (short skillId = 0; skillId < Config.CombatSkill.Instance.Count; skillId++)
+            {
+                var cfg = Config.CombatSkill.Instance[skillId];
+                if (cfg == null) continue;
+                AddWeaponFixAliases(cfg);
+            }
         }
 
         static bool ConfigureSkill(short skillId, string prefix)
@@ -245,6 +283,16 @@ namespace TaiwuModTest_Backend.BossAnimPatches
             return true;
         }
 
+        // Runs earlier than CastSkill.OnEnter, so the config is patched before the
+        // prepare-loop animation name is built on the first cast.
+        [HarmonyPatch(typeof(CombatDomain), nameof(CombatDomain.OnUpdate))]
+        [HarmonyPrefix]
+        static void CombatDomain_OnUpdate_Prefix()
+        {
+            Ensure();
+        }
+
+        // Backup in case OnUpdate is patched elsewhere or runs differently.
         [HarmonyPatch(typeof(CombatCharacterStateCastSkill), nameof(CombatCharacterStateCastSkill.OnEnter))]
         [HarmonyPrefix]
         static void OnEnter_Prefix()

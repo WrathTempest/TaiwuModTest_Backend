@@ -57,7 +57,7 @@ namespace TaiwuModTest_Backend.Passives
             base.AppendAffectedData(context, base.CharacterId, 251, EDataModifyType.Custom, -1);
 
             //Set defeat markers to 72 before you get defeated
-            base.CreateAffectedData(281, EDataModifyType.Custom, -1);
+            base.AppendAffectedData(context, base.CharacterId, 281, EDataModifyType.Custom, -1);
             Events.RegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnCombatStateMachineUpdateEnd));
         }
 
@@ -96,6 +96,7 @@ namespace TaiwuModTest_Backend.Passives
             Events.UnRegisterHandler_DistanceChanged(new Events.OnDistanceChanged(this.OnDistanceChanged));           
             Events.UnRegisterHandler_NormalAttackEnd(new Events.OnNormalAttackEnd(this.OnNormalAttackEnd));
             Events.UnRegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnStateMachineUpdateEnd));
+            Events.UnRegisterHandler_CombatStateMachineUpdateEnd(new Events.OnCombatStateMachineUpdateEnd(this.OnCombatStateMachineUpdateEnd));
             base.OnDisable(context);
         }
 
@@ -113,14 +114,17 @@ namespace TaiwuModTest_Backend.Passives
         // Token: 0x06000039 RID: 57 RVA: 0x00003AE8 File Offset: 0x00001CE8
         public override bool GetModifiedValue(AffectedDataKey dataKey, bool dataValue)
         {
-            if (dataKey.CharId == base.CharacterId || dataKey.FieldId == 251)
+            if (dataKey.CharId == base.CharacterId && dataKey.FieldId == 281)
+                return dataValue || this._canAffect;
+
+            if (dataKey.CharId == base.CharacterId && dataKey.FieldId == 251)
             {
                 if (!dataKey.IsNormalAttack)
-                {
                     base.ShowSpecialEffectTips(4);
-                }
                 return true;
             }
+
+            // existing behavior for the enemy fields you appended (confirm which field this was for)
             return !DomainManager.Combat.InAttackRange(base.CombatChar);
         }
         private void OnStateMachineUpdateEnd(DataContext context, CombatCharacter combatChar)

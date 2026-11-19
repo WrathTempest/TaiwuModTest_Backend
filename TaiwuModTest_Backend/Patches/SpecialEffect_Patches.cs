@@ -4,6 +4,7 @@ using GameData.Domains;
 using GameData.Domains.Combat;
 using GameData.Domains.CombatSkill;
 using GameData.Domains.SpecialEffect;
+using GameData.Domains.SpecialEffect.CombatSkill;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
@@ -90,22 +91,17 @@ namespace TaiwuModTest_Backend.Patches
 
                     foreach (var kv in customEffect.Effects)
                     {
-                        if (SpecialEffect.Instance[kv.Key].EffectActiveType
-                            != effectActiveType)
+                        sbyte extraType = SpecialEffect.Instance[kv.Key].EffectActiveType;
+
+                        // Type 0 = boss-only template, always allowed to ride along with the skill's own effect.
+                        // Otherwise only add effects whose template type matches the requested type.
+                        if (extraType != 0 && extraType != effectActiveType)
                             continue;
 
-                        FileLogger.Info(
-                            $"Adding Custom Effect: {customEffect.ClassName}, " +
-                            $"Effect ID: {kv.Key}");
+                        FileLogger.Info($"Adding Custom Effect: {customEffect.ClassName}, Effect ID: {kv.Key}, Type: {kv.Value.Name}");
 
-                        Helpers.ApplySpecialEffect(
-                            __instance,
-                            context,
-                            skillKey,
-                            kv.Value,
-                            effectActiveType);
+                        Helpers.ApplySpecialEffect(__instance, context, skillKey, kv.Value, effectActiveType, direction);
                     }
-
                     return false;
                 }
             }
@@ -152,5 +148,69 @@ namespace TaiwuModTest_Backend.Patches
 
             return false;
         }
+
+        // Allow extra custom effects on a skill to survive loading
+        private static Func<SpecialEffectDomain, SpecialEffectBase, bool> _isErrorEffect;
+
+        private static bool IsCustomEffectType(Type t)
+        {
+            foreach (CustomEffect ce in BossPlugin.CustomEffectDict)
+                if (ce.Effects.ContainsValue(t)) return true;
+            return false;
+        }
+
+        [HarmonyPatch(typeof(SpecialEffectDomain), "IsErrorEffectOnLoad")]
+        [HarmonyPostfix]
+        public static void KeepExtraCustomEffectsOnLoad(
+            SpecialEffectDomain __instance, SpecialEffectBase effect, ref bool __result)
+        {
+            if (!__result) return;
+
+            CombatSkillEffectBase skillEffect = effect as CombatSkillEffectBase;
+            if (skillEffect == null || skillEffect.IsLegendaryBookEffect) return;
+            if (!IsCustomEffectType(effect.GetType())) return;
+
+            // The only reason it was flagged may be the "SpecialEffectId != effect.Id" check.
+            // Re-run just the real validity check and keep the effect if it passes.
+            if (_isErrorEffect == null)
+            {
+                _isErrorEffect = AccessTools.MethodDelegate<Func<SpecialEffectDomain, SpecialEffectBase, bool>>(
+                    AccessTools.Method(typeof(SpecialEffectDomain), "IsErrorEffect"));
+            }
+
+            if (!_isErrorEffect(__instance, effect))
+                __result = false;
+        }
+
+        // Remove ALL effects of a skill, not only the one stored in skill.SpecialEffectId
+        [HarmonyPatch(typeof(SpecialEffectDomain), "Remove",
+            new Type[] { typeof(DataContext), typeof(int), typeof(short), typeof(sbyte) })]
+        [HarmonyPostfix]
+        public static void RemoveExtraCustomEffects(
+            SpecialEffectDomain __instance, DataContext context,
+            int charId, short skillTemplateId, sbyte effectActiveType)
+        {
+            if (effectActiveType != 2 && effectActiveType != 3) return;
+
+            var effectDict = Helpers.GetPrivateField<Dictionary<long, SpecialEffectWrapper>>(__instance, "_effectDict");
+            List<long> toRemove = null;
+
+            foreach (var kv in effectDict)
+            {
+                CombatSkillEffectBase e = kv.Value.Effect as CombatSkillEffectBase;
+                if (e == null || e.IsLegendaryBookEffect) continue;
+                if (e.SkillKey.CharId != charId || e.SkillKey.SkillTemplateId != skillTemplateId) continue;
+                if (!IsCustomEffectType(e.GetType())) continue;
+                if (SpecialEffect.Instance[e.EffectId].EffectActiveType != effectActiveType) continue;
+
+                (toRemove ??= new List<long>()).Add(kv.Key);
+            }
+
+            if (toRemove == null) return;
+            foreach (long id in toRemove)
+                __instance.Remove(context, id);   // public Remove(DataContext, long)
+        }
     }
+
+
 }

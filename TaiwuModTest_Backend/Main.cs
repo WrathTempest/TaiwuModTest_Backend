@@ -65,6 +65,7 @@ namespace TaiwuModTest_Backend
         public override void Initialize()
         {
             FileLogger.Init();
+            ModIdResolver.Log = s => FileLogger.Info(s);
             harmony = new Harmony("identifier");
             harmony.PatchAll(typeof(Building_Patches));
             harmony.PatchAll(typeof(CharacterFeature_Patches));

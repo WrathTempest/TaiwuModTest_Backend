@@ -402,19 +402,22 @@ namespace TaiwuModTest_Backend.Utils
             }
             character.SetLearnedCombatSkills(learnedCombatSkills, context);
         }
-        public static void ApplySpecialEffect(SpecialEffectDomain __instance, DataContext context, CombatSkillKey skillKey, Type specialEffectType, sbyte effectActiveType)
+        public static void ApplySpecialEffect(SpecialEffectDomain __instance, DataContext context,
+        CombatSkillKey skillKey, Type specialEffectType, sbyte effectActiveType, sbyte direction = -1)
         {
-            SpecialEffectBase specialEffectBase = (SpecialEffectBase)Activator.CreateInstance(specialEffectType, new object[]
-            {
-                skillKey
-            });
-            __instance.Add(context, specialEffectBase);
-            GameData.Domains.CombatSkill.CombatSkill skill = DomainManager.CombatSkill.GetElement_CombatSkills(skillKey);
-            bool flag5 = effectActiveType == 3 || effectActiveType == 2 || effectActiveType == 1;
-            if (flag5)
-            {
-                skill.SetSpecialEffectId(specialEffectBase.Id, context);
-            }
+            object[] args = effectActiveType == 3
+                ? new object[] { skillKey, direction }
+                : new object[] { skillKey };
+
+            SpecialEffectBase effect = (SpecialEffectBase)Activator.CreateInstance(specialEffectType, args);
+            __instance.Add(context, effect);
+
+            var skill = DomainManager.CombatSkill.GetElement_CombatSkills(skillKey);
+            bool isStoredType = effectActiveType == 3 || effectActiveType == 2 || effectActiveType == 1;
+
+            // Only the first effect becomes the "primary" one stored on the skill
+            if (isStoredType && skill.GetSpecialEffectId() < 0)
+                skill.SetSpecialEffectId(effect.Id, context);
         }
         public static T GetPrivateField<T>(object instance, string fieldName)
         {

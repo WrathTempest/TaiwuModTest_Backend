@@ -55,12 +55,12 @@ namespace TaiwuModTest_Backend.Patches
         [HarmonyPrefix]
         public static bool GiveFeatures(GameData.Domains.Character.Character __instance, short protagonistFeatureId)
         {
-            //update this whenever number of protagfeatures change!
-            if (protagonistFeatureId <= 47) return true;
-            if (protagonistFeatureId == 48)
-            {
-                InitializeModFeatures(__instance);
-            }
+            int modId;
+            if (!ModIdResolver.TryGetId("ProtagonistFeatureItem", "HeavenlyDemon", out modId))
+                return true;                       // loader not ready: let vanilla run
+            if (protagonistFeatureId != modId)
+                return true;                       // a vanilla feature
+            InitializeModFeatures(__instance);
             return false;
         }
 

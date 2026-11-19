@@ -32,22 +32,27 @@ namespace TaiwuModTest_Backend
         {
             if (className == null) return;
             string name = className.Name;
-            //FileLogger.Info($"CustomEffect Name: {name}");
             short templateId = -1;
             foreach (SpecialEffectItem effect in Config.SpecialEffect.Instance)
             {
-                if (effect.ClassName == null) continue;
-                if (name == effect.ClassName)
+                if (string.IsNullOrEmpty(effect.ClassName)) continue;
+
+                // Vanilla entries are namespaced ("CombatSkill.XiangShu.Defense.JiuBao"),
+                // mod entries may be bare. Compare the last segment only.
+                string configName = effect.ClassName;
+                int dot = configName.LastIndexOf('.');
+                if (dot >= 0) configName = configName.Substring(dot + 1);
+
+                if (configName == name)
                 {
                     templateId = effect.TemplateId;
                     break;
                 }
             }
-            if (templateId != -1)
-            {
+            if (templateId != -1 && !this.Effects.ContainsKey(templateId))
                 this.Effects.Add(templateId, className);
-            }
-
+            else if (templateId == -1)
+                Logging.FileLogger.Error($"CustomEffect: no SpecialEffect template found for {name}");
         }
 
     }

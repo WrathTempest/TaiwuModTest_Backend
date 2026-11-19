@@ -2,6 +2,7 @@
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -12,10 +13,8 @@ namespace TaiwuModTest_Backend.Utils
     public static class DataFileHandler
     {
         private static string pluginDir = BossPlugin.pluginDir;
-        // 🔧 Change this if you want a different folder name
         public static string FolderName = "ModConfig";
 
-        // 🔧 Base directory (auto = plugin location)
         private static string BasePath => BossPlugin.pluginDir;
 
         private static string FullFolderPath => Path.Combine(BasePath, FolderName);
@@ -43,24 +42,40 @@ namespace TaiwuModTest_Backend.Utils
             return new List<T>();
         }
 
-        public static List<object> CreateObjectsFromJson(Type itemType, object baseItem, string json)
+        // CHANGED: takes the whole list so the base can be chosen per entry
+        public static List<object> CreateObjectsFromJson(Type itemType, System.Collections.IList list, string json)
         {
             var result = new List<object>();
 
             try
             {
-                // 🔧 Deserialize into Dictionary list (raw data)
                 var rawList = JsonConvert.DeserializeObject<List<Dictionary<string, object>>>(json);
 
                 if (rawList == null)
                     return result;
 
+                int vanillaCount = ModIdResolver.GetVanillaCount(itemType.Name);
+
                 foreach (var dict in rawList)
                 {
-                    // 🔁 Clone base item
-                    var newItem = Clone(baseItem);
+                    object baseItem = null;
+                    object tok;
 
-                    // 🧠 Apply values
+                    if (dict.TryGetValue("$Base", out tok) && tok != null)
+                    {
+                        int baseId = Convert.ToInt32(tok);
+                        if (baseId >= 0 && baseId < vanillaCount)
+                            baseItem = list[baseId];
+                    }
+                    else if (dict.TryGetValue("TemplateId", out tok) && tok != null)
+                    {
+                        int id = Convert.ToInt32(tok);
+                        if (id >= 0 && id < vanillaCount)
+                            baseItem = list[id];
+                    }
+
+                    object newItem = baseItem != null ? Clone(baseItem) : CreateBlank(itemType);
+
                     ApplyValues(newItem, dict);
 
                     result.Add(newItem);
@@ -68,10 +83,32 @@ namespace TaiwuModTest_Backend.Utils
             }
             catch (Exception ex)
             {
-                //Debug.LogError($"[CreateObjectsFromJson] ERROR:\n{ex}");
+                ModIdResolver.Log($"[CreateObjectsFromJson] ERROR:\n{ex}");
             }
 
             return result;
+        }
+
+        // NEW
+        private static object CreateBlank(Type itemType)
+        {
+            object item = Activator.CreateInstance(itemType, true);
+
+            foreach (var f in itemType.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (f.GetValue(item) != null) continue;
+
+                Type ft = f.FieldType;
+
+                if (ft == typeof(string))
+                    f.SetValue(item, "");
+                else if (ft.IsArray)
+                    f.SetValue(item, Array.CreateInstance(ft.GetElementType(), 0));
+                else if (ft.IsGenericType && !ft.IsAbstract && ft.GetConstructor(Type.EmptyTypes) != null)
+                    f.SetValue(item, Activator.CreateInstance(ft));
+            }
+
+            return item;
         }
 
         public static object Clone(object obj)
@@ -91,7 +128,6 @@ namespace TaiwuModTest_Backend.Utils
                     string name = kvp.Key;
                     object value = kvp.Value;
 
-                    // 🔍 Try field first
                     var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
                     if (field != null)
@@ -101,7 +137,6 @@ namespace TaiwuModTest_Backend.Utils
                         continue;
                     }
 
-                    // 🔍 Try property
                     var prop = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
                     if (prop != null && prop.CanWrite)
@@ -124,19 +159,15 @@ namespace TaiwuModTest_Backend.Utils
 
             try
             {
-                // 🔁 Handle JToken (Newtonsoft internal)
                 if (value is Newtonsoft.Json.Linq.JToken token)
                     value = token.ToObject(targetType);
 
-                // ✅ Direct assign
                 if (targetType.IsAssignableFrom(value.GetType()))
                     return value;
 
-                // 🔢 Enum
                 if (targetType.IsEnum)
                     return Enum.ToObject(targetType, Convert.ToInt32(value));
 
-                // 📦 Arrays
                 if (targetType.IsArray && value is Newtonsoft.Json.Linq.JArray jArray)
                 {
                     var elementType = targetType.GetElementType();
@@ -151,7 +182,6 @@ namespace TaiwuModTest_Backend.Utils
                     return array;
                 }
 
-                // 📚 List<T>
                 if (targetType.IsGenericType &&
                     targetType.GetGenericTypeDefinition() == typeof(List<>))
                 {
@@ -171,7 +201,6 @@ namespace TaiwuModTest_Backend.Utils
                     return list;
                 }
 
-                // 🔢 Primitive conversion
                 return Convert.ChangeType(value, targetType);
             }
             catch
@@ -180,8 +209,12 @@ namespace TaiwuModTest_Backend.Utils
             }
         }
 
+        // CHANGED
         public static void LoadAndMergeAll()
         {
+            EnsureFolder();
+            ModIdResolver.Prepare(FullFolderPath);
+
             var files = Directory.GetFiles(FullFolderPath, "*.json");
 
             foreach (var file in files)
@@ -190,38 +223,35 @@ namespace TaiwuModTest_Backend.Utils
 
                 foreach (var config in ConfigCollection.Items)
                 {
+                    if (config == null) continue;
+
                     var configType = config.GetType();
                     var expectedItemName = configType.Name + "Item";
 
                     if (expectedItemName != fileName)
                         continue;
 
-                    // 🔍 Get _dataArray
                     var field = configType.GetField("_dataArray", BindingFlags.NonPublic | BindingFlags.Instance);
                     var list = field?.GetValue(config) as System.Collections.IList;
 
                     if (list == null || list.Count == 0)
-                        continue;
+                        break;
 
-                    // 🔧 Get item type
                     var itemType = list.GetType().GetGenericArguments()[0];
 
-                    // 🔁 Use first item as base
-                    var baseItem = list[0];
+                    string json = ModIdResolver.GetJson(fileName) ?? File.ReadAllText(file);
 
-                    // 📖 Read JSON
-                    string json = File.ReadAllText(file);
+                    var newItems = CreateObjectsFromJson(itemType, list, json);
 
-                    var newItems = CreateObjectsFromJson(itemType, baseItem, json);
-
-                    // 🔄 Merge
                     ConfigHandler.MergeListsByTemplateId(list, newItems, itemType);
 
-                   // Logging.FileLogger.Info($"[LoadAndMergeAll] Merged {fileName}");
+                    ModIdResolver.Log($"[LoadAndMergeAll] Merged {fileName}");
+                    break;
                 }
             }
         }
 
+        // CHANGED: Prepare first, then build items from resolved JSON
         public static Dictionary<string, object> LoadAllJsons()
         {
             var result = new Dictionary<string, object>();
@@ -229,6 +259,7 @@ namespace TaiwuModTest_Backend.Utils
             try
             {
                 EnsureFolder();
+                ModIdResolver.Prepare(FullFolderPath);
 
                 var files = Directory.GetFiles(FullFolderPath, "*.json");
 
@@ -240,34 +271,27 @@ namespace TaiwuModTest_Backend.Utils
 
                         foreach (var config in ConfigCollection.Items)
                         {
+                            if (config == null) continue;
+
                             var configType = config.GetType();
                             var expectedItemName = configType.Name + "Item";
 
                             if (expectedItemName != fileName)
                                 continue;
 
-                            // 🔍 Get _dataArray (original game data)
                             var field = configType.GetField("_dataArray", BindingFlags.NonPublic | BindingFlags.Instance);
                             var list = field?.GetValue(config) as System.Collections.IList;
 
                             if (list == null || list.Count == 0)
-                                continue;
+                                break;
 
-                            // 🔧 Get item type
                             var itemType = list.GetType().GetGenericArguments()[0];
 
-                            // 🔁 Use first item as base
-                            var baseItem = list[0];
+                            string json = ModIdResolver.GetJson(fileName) ?? File.ReadAllText(file);
 
-                            // 📖 Read JSON
-                            string json = File.ReadAllText(file);
+                            result[fileName] = CreateObjectsFromJson(itemType, list, json);
 
-                            // 🔥 USE YOUR CLONE PIPELINE
-                            var newItems = CreateObjectsFromJson(itemType, baseItem, json);
-
-                            result[fileName] = newItems;
-
-                            break; // stop looping configs once matched
+                            break;
                         }
                     }
                     catch (Exception innerEx)
@@ -284,33 +308,27 @@ namespace TaiwuModTest_Backend.Utils
             return result;
         }
 
-        // ✅ Ensure folder exists
         private static void EnsureFolder()
         {
-
             if (!Directory.Exists(FullFolderPath))
                 Directory.CreateDirectory(FullFolderPath);
         }
 
-        // ✅ Build file path based on TYPE NAME
         private static string GetFilePath(Type type)
         {
             return Path.Combine(FullFolderPath, $"{type.Name}.json");
         }
 
         // =========================================================
-        // 🔹 DUMP
+        // DUMP
         // =========================================================
         public static void Dump<T>(IEnumerable<T> data)
         {
             try
             {
                 EnsureFolder();
-
                 var path = GetFilePath(typeof(T));
-
                 string json = JsonConvert.SerializeObject(data, Newtonsoft.Json.Formatting.Indented);
-
                 File.WriteAllText(path, json);
             }
             catch (Exception ex)
@@ -319,7 +337,6 @@ namespace TaiwuModTest_Backend.Utils
             }
         }
 
-        // Overload if you want to manually specify name (rarely needed)
         public static void Dump<T>(string fileName, IEnumerable<T> data)
         {
             try
@@ -330,9 +347,7 @@ namespace TaiwuModTest_Backend.Utils
                     throw new Exception($"Filename must match type name: {typeof(T).Name}");
 
                 var path = Path.Combine(FullFolderPath, $"{fileName}.json");
-
                 string json = JsonConvert.SerializeObject(data, Newtonsoft.Json.Formatting.Indented);
-
                 File.WriteAllText(path, json);
             }
             catch (Exception ex)
@@ -342,7 +357,7 @@ namespace TaiwuModTest_Backend.Utils
         }
 
         // =========================================================
-        // 🔹 LOAD
+        // LOAD
         // =========================================================
         public static List<T> Load<T>()
         {
@@ -353,15 +368,11 @@ namespace TaiwuModTest_Backend.Utils
                 var type = typeof(T);
                 var path = GetFilePath(type);
 
-                // ❌ No file = return empty list (safe for merging)
                 if (!File.Exists(path))
                     return new List<T>();
 
                 string json = File.ReadAllText(path);
-
                 var data = JsonConvert.DeserializeObject<List<T>>(json);
-
-                // Null safety
                 return data ?? new List<T>();
             }
             catch (Exception ex)
@@ -371,34 +382,23 @@ namespace TaiwuModTest_Backend.Utils
             }
         }
 
-        // =========================================================
-        // 🔹 VALIDATION (optional strict check)
-        // =========================================================
         public static bool ValidateFileName<T>(string filePath)
         {
             var expected = typeof(T).Name + ".json";
             var actual = Path.GetFileName(filePath);
-
             return string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
         }
 
-        // =========================================================
-        // 🔹 LOGGING
-        // =========================================================
         private static void LogError(string context, Exception ex)
         {
             try
             {
                 EnsureFolder();
-
                 string path = Path.Combine(FullFolderPath, "error.log");
-
-                File.AppendAllText(path,
-                    $"[{DateTime.Now}] {context} ERROR:\n{ex}\n\n");
+                File.AppendAllText(path, $"[{DateTime.Now}] {context} ERROR:\n{ex}\n\n");
             }
             catch
             {
-                // swallow completely (never crash game)
             }
         }
 
@@ -406,35 +406,16 @@ namespace TaiwuModTest_Backend.Utils
         {
             try
             {
-                //Debug.LogWarning($"Loading Config Files for {typeof(TConfig).Name}...");
-
-                // 🔍 Get instance from ConfigCollection
                 var instance = ConfigCollection.Items.OfType<TConfig>().FirstOrDefault();
+                if (instance == null) return;
 
-                if (instance == null)
-                {
-                    //Debug.LogError($"[DumpConfig] Could not find instance of {typeof(TConfig).Name}");
-                    return;
-                }
-
-                // 🔍 Get _dataArray via reflection
                 var dataArray = Helpers.GetPrivateField<List<TItem>>(instance, "_dataArray");
+                if (dataArray == null) return;
 
-                if (dataArray == null)
-                {
-                    //Debug.LogError($"[DumpConfig] _dataArray is null for {typeof(TConfig).Name}");
-                    return;
-                }
-
-                //Debug.LogWarning($"Plugin Directory: {pluginDir}");
-                //Debug.LogWarning($"Dumping {dataArray.Count} entries of {typeof(TItem).Name}");
-
-                // 💾 Dump
                 DataFileHandler.Dump<TItem>(dataArray);
             }
             catch (Exception ex)
             {
-                //Debug.LogError($"[DumpConfig] ERROR:\n{ex}");
             }
         }
 
@@ -442,8 +423,6 @@ namespace TaiwuModTest_Backend.Utils
         {
             try
             {
-                //Debug.LogWarning($"[DumpAllConfigs] Starting dump...");
-
                 foreach (var config in ConfigCollection.Items)
                 {
                     try
@@ -455,60 +434,33 @@ namespace TaiwuModTest_Backend.Utils
                         string configName = configType.Name;
                         string itemTypeName = configName + "Item";
 
-                        //Debug.LogWarning($"[DumpAllConfigs] Processing {configName}...");
-
-                        // 🔍 Find _dataArray field
                         var field = configType.GetField("_dataArray", BindingFlags.NonPublic | BindingFlags.Instance);
-
-                        if (field == null)
-                        {
-                            //Debug.LogWarning($"[DumpAllConfigs] Skipped {configName} (no _dataArray)");
-                            continue;
-                        }
+                        if (field == null) continue;
 
                         var data = field.GetValue(config);
+                        if (data == null) continue;
 
-                        if (data == null)
-                        {
-                            //Debug.LogWarning($"[DumpAllConfigs] Skipped {configName} (_dataArray is null)");
-                            continue;
-                        }
-
-                        // 🔍 Try to resolve item type (optional, for naming consistency)
                         Type itemType = configType.Assembly.GetTypes()
                             .FirstOrDefault(t => t.Name == itemTypeName);
 
                         string fileName = itemType != null ? itemType.Name : configName;
 
-                        // 📁 Build path
                         string folder = Path.Combine(pluginDir, "GameDataDump");
                         Directory.CreateDirectory(folder);
 
                         string path = Path.Combine(folder, fileName + ".json");
 
-                        // 💾 Serialize
                         string json = JsonConvert.SerializeObject(data, Newtonsoft.Json.Formatting.Indented);
 
                         File.WriteAllText(path, json);
-
-                        // 📊 Count (if it's a collection)
-                        int count = 0;
-                        if (data is System.Collections.ICollection collection)
-                            count = collection.Count;
-
-                        //Debug.LogWarning($"[DumpAllConfigs] Dumped {fileName} ({count} entries)");
                     }
                     catch (Exception innerEx)
                     {
-                        //Debug.LogError($"[DumpAllConfigs] ERROR processing config:\n{innerEx}");
                     }
                 }
-
-                //Debug.LogWarning($"[DumpAllConfigs] Dump complete.");
             }
             catch (Exception ex)
             {
-                //Debug.LogError($"[DumpAllConfigs] FATAL ERROR:\n{ex}");
             }
         }
     }
